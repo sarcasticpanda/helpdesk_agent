@@ -274,8 +274,8 @@ def test_mark_all_notifications_read(desk):
     response = lead.post("/staff/notifications/read")
     assert response.status_code == 303 and response.headers["location"] == "/staff/notifications"
     with desk.db.connect() as db:
-        assert teams.unread_count(db, staff_id(desk, "security_lead")) == 0
-        assert teams.unread_count(db, staff_id(desk, "agent")) == 1
+        assert teams.unread_count(db, person(desk.db, "security_lead")) == 0
+        assert teams.unread_count(db, person(desk.db, "agent")) == 1
         assert db.execute("SELECT count(*) FROM notifications WHERE read_at IS NOT NULL").fetchone()[0] == 1
 
 

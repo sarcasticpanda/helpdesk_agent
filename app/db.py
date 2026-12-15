@@ -8,6 +8,18 @@ from .settings import ROOT
 MIGRATIONS = ROOT / "migrations"
 
 
+def statements(script: str):
+    """Split a SQL script into complete statements, keeping trigger bodies whole."""
+    buffer = ""
+    for line in script.splitlines(keepends=True):
+        buffer += line
+        if sqlite3.complete_statement(buffer):
+            yield buffer
+            buffer = ""
+    if buffer.strip() and not all(part.strip().startswith("--") or not part.strip() for part in buffer.splitlines()):
+        raise ValueError("The migration ends with an incomplete statement.")
+
+
 class Database:
     def __init__(self, path: Path):
         self.path = path
@@ -30,16 +42,28 @@ class Database:
         finally:
             db.close()
 
-    def initialize(self) -> None:
-        """Apply numbered migrations newer than the database's recorded version."""
+    def schema_version(self) -> int:
+        with self.connect() as db:
+            return db.execute("PRAGMA user_version").fetchone()[0]
+
+    def initialize(self) -> list[int]:
+        """Apply numbered migrations newer than the database's recorded version. Return the numbers applied.
+
+        Each migration runs in its own write transaction, and the version is read
+        again after taking the lock, so two processes starting together can't both
+        apply the same migration.
+        """
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        applied = []
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
-            version = db.execute("PRAGMA user_version").fetchone()[0]
-            for script in sorted(MIGRATIONS.glob("[0-9][0-9][0-9]_*.sql")):
-                number = int(script.name[:3])
-                if number > version:
-                    # Each migration and its version bump commit together or not at all.
-                    db.executescript(
-                        f"BEGIN IMMEDIATE;\n{script.read_text(encoding='utf-8')}\nPRAGMA user_version = {number};\nCOMMIT;"
-                    )
+        for script in sorted(MIGRATIONS.glob("[0-9][0-9][0-9]_*.sql")):
+            number = int(script.name[:3])
+            with self.connect(write=True) as db:
+                if db.execute("PRAGMA user_version").fetchone()[0] >= number:
+                    continue
+                for statement in statements(script.read_text(encoding="utf-8")):
+                    db.execute(statement)
+                db.execute(f"PRAGMA user_version = {number}")
+            applied.append(number)
+        return applied

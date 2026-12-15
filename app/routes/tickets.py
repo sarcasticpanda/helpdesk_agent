@@ -1,4 +1,9 @@
-"""Staff queues and the ticket workspace."""
+"""Staff queues and the ticket workspace.
+
+Routes read the form, open one write transaction, reload the acting person, and
+call a domain function. Domain functions raise ``Invalid`` for fixable input,
+which the route shows as a form error.
+"""
 
 import json
 import secrets
@@ -7,34 +12,21 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from ..auth import digest
 from ..drafts import DraftError, generate_draft
-from ..errors import Forbidden, NotFound
-from ..routing import CATEGORIES, LANGUAGES, MATCH_FIELDS, QUEUES, SCRIPTS, URGENCIES
+from ..errors import Invalid
+from ..labels import LABELS, LANGUAGES, QUEUES, STATUSES
 from ..teams import (
     COLLABORATE, WORK, approvals, assign, awaiting_condition, can_assign_others, can_decide, customer_history,
-    decide_approval, pending_approval_teams, request_approval, share_with_team, shared_condition, shared_teams,
-    staff_name, team_name, team_roster, ticket_access, transfer, visible_condition, withdraw_approval,
+    decide_approval, load_ticket, pending_approval_teams, request_approval, require_work, share_with_team,
+    shared_condition, shared_teams, staff_name, team_roster, ticket_access, visible_condition, withdraw_approval,
 )
-from ..tickets import STATUSES, append_message, audit, thread, updated_deadline
-from ..web import database, form_int, may_post, page, require_staff, settings, staff_form
+from ..tickets import SettingsChange, append_message, renew_access_link, thread, update_settings
+from ..web import acting_staff, database, form_int, form_text, may_post, page, require_staff, settings, staff_form
 
 
 router = APIRouter()
-LABELS = {"language": LANGUAGES, "script": SCRIPTS, "category": CATEGORIES, "urgency": URGENCIES}
 VIEWS = {"mine": "Assigned to me", "unassigned": "Unassigned", "shared": "Shared with my teams", "approvals": "Needs my approval"}
 PAGE_SIZE = 30
-
-
-def load_ticket(db, staff: dict, reference: str, need: str = WORK):
-    """Fetch a ticket the person may open. Hide tickets they have no access to."""
-    ticket = db.execute("SELECT * FROM tickets WHERE reference = ?", (reference,)).fetchone()
-    access = ticket_access(db, staff, ticket) if ticket else None
-    if access is None:
-        raise NotFound("That ticket could not be found, or it belongs to a team you're not in.")
-    if need == WORK and access != WORK:
-        raise Forbidden(f"Only the {team_name(ticket['queue'])} can change this ticket. You can read it and add internal notes.")
-    return ticket, access
 
 
 # Queues ---------------------------------------------------------------------
@@ -137,14 +129,14 @@ def back_to(reference: str, done: str = "") -> RedirectResponse:
 @router.post("/staff/tickets/{reference}/reply")
 async def staff_reply(request: Request, reference: str):
     staff, form = await staff_form(request)
-    internal = form.get("visibility") == "internal"
-    body = str(form.get("body", ""))
-    with database(request).connect() as db:
-        ticket, _ = load_ticket(db, staff, reference, COLLABORATE if internal else WORK)
+    internal = form_text(form, "visibility") == "internal"
+    body = form_text(form, "body", multiline=True)
     try:
-        append_message(database(request), ticket["id"], user_id=staff["id"], body=body, internal=internal,
-                       action_id=str(form.get("action_id", "")))
-    except ValueError as exc:
+        with database(request).connect(write=True) as db:
+            staff = acting_staff(db, staff)
+            ticket, _ = load_ticket(db, staff, reference, COLLABORATE if internal else WORK)
+            append_message(db, ticket["id"], user_id=staff["id"], body=body, internal=internal, action_id=form_text(form, "action_id"))
+    except Invalid as exc:
         return ticket_page(request, reference, error=str(exc), composer="" if internal else body)
     return back_to(reference)
 
@@ -153,12 +145,12 @@ async def staff_reply(request: Request, reference: str):
 async def draft_reply(request: Request, reference: str):
     staff, form = await staff_form(request)
     may_post(request, "draft", 30, 60)
-    composer = str(form.get("body", ""))
+    composer = form_text(form, "body", multiline=True)
     with database(request).connect() as db:
         ticket, _ = load_ticket(db, staff, reference, WORK)
         public = thread(db, ticket["id"], public_only=True)
     if ticket["language"] not in LANGUAGES:
-        return ticket_page(request, reference, error="Choose a reply language in Ticket settings before generating a draft.", composer=composer)
+        return ticket_page(request, reference, error="Choose a reply language under Correct classification before generating a draft.", composer=composer)
     config = settings(request)
     try:
         draft = await run_in_threadpool(
@@ -173,47 +165,19 @@ async def draft_reply(request: Request, reference: str):
 @router.post("/staff/tickets/{reference}/settings")
 async def update_ticket(request: Request, reference: str):
     staff, form = await staff_form(request)
-    queue, status = str(form.get("queue", "")), str(form.get("status", ""))
-    new_labels = {key: str(form.get(key, "")) or None for key in MATCH_FIELDS}
-    review_choice = str(form.get("review_queue", ""))
-    reason = str(form.get("reason", "")).strip()
+    change = SettingsChange(
+        queue=form_text(form, "queue"), status=form_text(form, "status"),
+        labels={key: form_text(form, key) or None for key in LABELS},
+        review_choice=form_text(form, "review_queue"), reason=form_text(form, "reason"),
+    )
     try:
-        if queue not in QUEUES or status not in STATUSES or (review_choice and review_choice not in QUEUES and review_choice != "handoff"):
-            raise ValueError("Choose a valid queue and status.")
-        if any(value and value not in LABELS[key] for key, value in new_labels.items()) or not new_labels["script"]:
-            raise ValueError("Choose valid ticket labels.")
-        if len(reason) > 400:
-            raise ValueError("The reason must fit in 400 characters.")
         with database(request).connect(write=True) as db:
+            staff = acting_staff(db, staff)
             ticket, _ = load_ticket(db, staff, reference, WORK)
-            moved = queue != ticket["queue"]
-            review = review_choice if review_choice in QUEUES else (queue if moved and not review_choice else None)
-            if (moved or review) and not reason:
-                raise ValueError("Enter a reason for the transfer or route review.")
-            if status == "resolved" and ticket["status"] != "resolved":
-                waiting = pending_approval_teams(db, ticket["id"])
-                if waiting:
-                    raise ValueError(f"Wait for the {', '.join(team_name(team) for team in waiting)} to decide before resolving.")
-            db.execute(
-                "UPDATE tickets SET queue = ?, status = ?, language = ?, script = ?, category = ?, urgency = ?, due_at = ? WHERE id = ?",
-                (queue, status, *new_labels.values(), updated_deadline(ticket, new_labels["urgency"]), ticket["id"]),
-            )
-            if moved:
-                audit(db, ticket["id"], staff["id"], "Queue changed", f"{QUEUES[ticket['queue']]} → {QUEUES[queue]}. {reason}")
-                transfer(db, staff, ticket, queue, reason)
-            if review:
-                db.execute(
-                    "INSERT INTO routing_reviews(ticket_id, user_id, expected_queue, reason, created_at) VALUES (?, ?, ?, ?, datetime('now'))",
-                    (ticket["id"], staff["id"], review, reason),
-                )
-                audit(db, ticket["id"], staff["id"], "Initial route reviewed", f"Expected {QUEUES[review]}. {reason}")
-            if status != ticket["status"]:
-                audit(db, ticket["id"], staff["id"], "Status changed", f"{STATUSES[ticket['status']]} → {STATUSES[status]}")
-            if any(ticket[key] != value for key, value in new_labels.items()):
-                audit(db, ticket["id"], staff["id"], "Labels updated", ", ".join(LABELS[key].get(value, "Uncertain") for key, value in new_labels.items()))
+            update_settings(db, staff, ticket, change)
             updated = db.execute("SELECT * FROM tickets WHERE id = ?", (ticket["id"],)).fetchone()
             still_visible = ticket_access(db, staff, updated) is not None
-    except ValueError as exc:
+    except Invalid as exc:
         return ticket_page(request, reference, error=str(exc))
     if not still_visible:
         return RedirectResponse(f"/staff/queues?moved={reference}", 303)
@@ -223,39 +187,46 @@ async def update_ticket(request: Request, reference: str):
 @router.post("/staff/tickets/{reference}/private-link")
 async def renew_link(request: Request, reference: str):
     staff, _ = await staff_form(request)
-    token = secrets.token_urlsafe(32)
     with database(request).connect(write=True) as db:
+        staff = acting_staff(db, staff)
         ticket, _ = load_ticket(db, staff, reference, WORK)
-        db.execute("UPDATE tickets SET access_hash = ? WHERE id = ?", (digest(token), ticket["id"]))
-        audit(db, ticket["id"], staff["id"], "Private link renewed", "A new customer access link was issued.")
+        token = renew_access_link(db, staff, ticket)
     return ticket_page(request, reference, thread_link=f"/customer/{token}")
 
 
 # Team actions ---------------------------------------------------------------
 
 async def team_action(request: Request, reference: str, done: str, action):
-    """Run one team action on a fresh read of the ticket inside a write transaction."""
+    """Run one team action on fresh reads of the person and ticket inside a write transaction."""
     staff, form = await staff_form(request)
     try:
         with database(request).connect(write=True) as db:
+            staff = acting_staff(db, staff)
             ticket, _ = load_ticket(db, staff, reference, COLLABORATE)
             action(db, staff, ticket, form)
-    except ValueError as exc:
+    except Invalid as exc:
         return ticket_page(request, reference, error=str(exc))
     return back_to(reference, done)
 
 
-def require_work(db, staff, ticket) -> None:
-    if ticket_access(db, staff, ticket) != WORK:
-        raise Forbidden(f"Only the {team_name(ticket['queue'])} can do this.")
+def chosen_assignee(form, staff: dict) -> int | None:
+    """``me`` takes the ticket, an empty value returns it to the queue, anything else must be a staff id."""
+    choice = form_text(form, "assignee")
+    if choice == "me":
+        return staff["id"]
+    if not choice:
+        return None
+    assignee = form_int(form, "assignee")
+    if assignee is None:
+        raise Invalid("Choose a valid assignee.")
+    return assignee
 
 
 @router.post("/staff/tickets/{reference}/assign")
 async def assign_ticket(request: Request, reference: str):
     def action(db, staff, ticket, form):
         require_work(db, staff, ticket)
-        choice = str(form.get("assignee", ""))
-        assign(db, staff, ticket, staff["id"] if choice == "me" else form_int(form, "assignee"))
+        assign(db, staff, ticket, chosen_assignee(form, staff))
     return await team_action(request, reference, "assigned", action)
 
 
@@ -263,7 +234,7 @@ async def assign_ticket(request: Request, reference: str):
 async def share_ticket(request: Request, reference: str):
     def action(db, staff, ticket, form):
         require_work(db, staff, ticket)
-        share_with_team(db, staff, ticket, str(form.get("team", "")), str(form.get("reason", "")))
+        share_with_team(db, staff, ticket, form_text(form, "team"), form_text(form, "reason"))
     return await team_action(request, reference, "shared", action)
 
 
@@ -271,16 +242,16 @@ async def share_ticket(request: Request, reference: str):
 async def ask_approval(request: Request, reference: str):
     def action(db, staff, ticket, form):
         require_work(db, staff, ticket)
-        request_approval(db, staff, ticket, str(form.get("team", "")), str(form.get("request", "")))
+        request_approval(db, staff, ticket, form_text(form, "team"), form_text(form, "request"))
     return await team_action(request, reference, "approval", action)
 
 
 @router.post("/staff/tickets/{reference}/approvals/{approval_id}")
 async def answer_approval(request: Request, reference: str, approval_id: int):
     def action(db, staff, ticket, form):
-        decision = str(form.get("decision", ""))
+        decision = form_text(form, "decision")
         if decision == "withdraw":
             withdraw_approval(db, staff, ticket, approval_id)
         else:
-            decide_approval(db, staff, ticket, approval_id, decision, str(form.get("note", "")))
+            decide_approval(db, staff, ticket, approval_id, decision, form_text(form, "note"))
     return await team_action(request, reference, "decided", action)

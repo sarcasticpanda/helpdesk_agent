@@ -2,6 +2,9 @@ LANGUAGE_OPTIONS = {"en": "English", "hi": "हिन्दी", "bn": "বা�
 
 COPY = {
     "en": {
+        "error_action_used": "This action was already used. Reload the ticket to send another message.",
+        "error_title": "We couldn’t open this page", "error_back": "Go to support",
+        "error_link": "This private ticket link could not be found.",
         "skip": "Skip to content", "staff": "Staff sign-in", "display_language": "Page language",
         "heading": "How can we help?", "description": "Tell us what happened and our support team will take a look.",
         "scripts": "Write in English, Hindi, or Bangla. Hinglish and Banglish are welcome.",
@@ -16,6 +19,9 @@ COPY = {
         "error_message": "The message must have 1 to 6,000 characters.", "error_reload": "Reload the ticket before trying again.",
     },
     "hi": {
+        "error_action_used": "यह संदेश पहले ही भेजा जा चुका है। नया संदेश भेजने के लिए टिकट पेज फिर से खोलें।",
+        "error_title": "यह पेज नहीं खुल सका", "error_back": "सहायता पेज पर जाएँ",
+        "error_link": "यह निजी टिकट लिंक नहीं मिला।",
         "skip": "मुख्य सामग्री पर जाएँ", "staff": "स्टाफ़ साइन इन", "display_language": "पेज की भाषा",
         "heading": "हम आपकी कैसे मदद करें?", "description": "बताएँ क्या हुआ। हमारी सहायता टीम आपकी समस्या देखेगी।",
         "scripts": "अंग्रेज़ी, हिन्दी या बांग्ला में लिखें। हिंग्लिश और बांग्लिश भी चलेगी।",
@@ -30,6 +36,9 @@ COPY = {
         "error_message": "संदेश में 1 से 6,000 अक्षर होने चाहिए।", "error_reload": "दोबारा कोशिश करने से पहले टिकट पेज फिर से खोलें।",
     },
     "bn": {
+        "error_action_used": "এই বার্তাটি আগেই পাঠানো হয়েছে। নতুন বার্তা পাঠাতে টিকিট পেজটি রিলোড করুন।",
+        "error_title": "পেজটি খোলা যায়নি", "error_back": "সহায়তা পেজে যান",
+        "error_link": "এই ব্যক্তিগত টিকিট লিঙ্কটি পাওয়া যায়নি।",
         "skip": "মূল অংশে যান", "staff": "কর্মীদের সাইন ইন", "display_language": "পেজের ভাষা",
         "heading": "কীভাবে সাহায্য করতে পারি?", "description": "কী হয়েছে জানালে আমাদের সহায়তা দল বিষয়টি দেখবে।",
         "scripts": "ইংরেজি, হিন্দি বা বাংলায় লিখুন। হিংলিশ ও বাংলিশেও লিখতে পারেন।",
@@ -45,7 +54,7 @@ COPY = {
     },
 }
 
-ERROR_KEYS = {phrase: key for key, phrase in COPY["en"].items() if key.startswith("error_")}
+ERROR_KEYS = {phrase: key for key, phrase in COPY["en"].items() if key.startswith("error_") and key not in ("error_title", "error_back")}
 
 
 def customer_context(language: str, error: str | None = None) -> dict:

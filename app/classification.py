@@ -15,11 +15,13 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.preprocessing import FunctionTransformer
 
+from . import labels
 
-LANGUAGES = ("en", "hi", "bn")
-SCRIPTS = ("latin", "devanagari", "bengali")
-CATEGORIES = ("billing", "technical", "security", "account", "other")
-URGENCIES = ("normal", "high", "urgent")
+
+LANGUAGES = tuple(labels.LANGUAGES)
+SCRIPTS = ("latin", "devanagari", "bengali")  # Writing systems with letters to count; "mixed" and "unknown" are derived.
+CATEGORIES = tuple(labels.CATEGORIES)
+URGENCIES = tuple(labels.URGENCIES)
 SPLITS = ("train", "validation", "test")
 
 ADDRESS_OR_URL = re.compile(

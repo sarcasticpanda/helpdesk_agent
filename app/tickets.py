@@ -1,10 +1,22 @@
-from collections.abc import Callable
+"""Ticket conversations and the staff settings workflow.
 
-from .db import Database
+Domain functions take an open connection. The caller owns the transaction, so an
+action, its history entries, and its notifications commit together.
+"""
+
+import secrets
+from dataclasses import dataclass
+
+from .audit import audit
+from .auth import digest
+from .errors import Invalid
+from .labels import LABELS, QUEUES, STATUSES
 from .sla import first_response_due, utc_now
+from .teams import pending_approval_teams, team_name, transfer
+from .text import clean_text
 
-
-STATUSES = {"open": "Open", "in_progress": "In progress", "waiting": "Waiting for customer", "resolved": "Resolved"}
+MAX_MESSAGE = 6000
+MAX_REASON = 400
 
 
 def thread(db, ticket_id: int, *, public_only: bool = False) -> list[dict]:
@@ -15,51 +27,105 @@ def thread(db, ticket_id: int, *, public_only: bool = False) -> list[dict]:
     )]
 
 
-def audit(db, ticket_id: int | None, user_id: int | None, event: str, detail: str) -> None:
-    db.execute(
-        "INSERT INTO audit_events(ticket_id, user_id, event, detail, created_at) VALUES (?, ?, ?, ?, ?)",
-        (ticket_id, user_id, event, detail, utc_now().isoformat()),
-    )
+def append_message(db, ticket_id: int, *, user_id: int | None, body: str, internal: bool, action_id: str) -> bool:
+    """Add one message and return True, or return False for a retry of the same action.
 
-
-def append_message(database: Database, ticket_id: int, *, user_id: int | None, body: str, internal: bool, action_id: str,
-                   on_insert: Callable | None = None) -> None:
-    """Add one message. A retry with the same action ID is a no-op.
-
-    ``on_insert(db)`` runs in the same transaction, only when a new message was stored.
+    A public staff reply starts the first-response record once. A customer
+    follow-up reopens a waiting or resolved ticket.
     """
-    cleaned = body.strip()
-    if not 1 <= len(cleaned) <= 6000 or "\x00" in cleaned:
-        raise ValueError("The message must have 1 to 6,000 characters.")
+    cleaned = clean_text(body, multiline=True)
+    if not 1 <= len(cleaned) <= MAX_MESSAGE:
+        raise Invalid("The message must have 1 to 6,000 characters.")
     if not action_id or len(action_id) > 90:
-        raise ValueError("Reload the ticket before trying again.")
+        raise Invalid("Reload the ticket before trying again.")
     author = "agent" if user_id else "customer"
     visibility = "internal" if internal else "public"
+    old = db.execute("SELECT author, visibility, body, user_id FROM messages WHERE ticket_id = ? AND action_id = ?", (ticket_id, action_id)).fetchone()
+    if old:
+        if tuple(old) != (author, visibility, cleaned, user_id):
+            raise Invalid("This action was already used. Reload the ticket to send another message.")
+        return False
     timestamp = utc_now().isoformat()
-    with database.connect(write=True) as db:
-        old = db.execute("SELECT author, visibility, body, user_id FROM messages WHERE ticket_id = ? AND action_id = ?", (ticket_id, action_id)).fetchone()
-        if old:
-            if tuple(old) != (author, visibility, cleaned, user_id):
-                raise ValueError("This action was already used. Reload the ticket to send another message.")
-            return
+    db.execute(
+        "INSERT INTO messages(ticket_id, user_id, author, visibility, body, created_at, action_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (ticket_id, user_id, author, visibility, cleaned, timestamp, action_id),
+    )
+    if internal:
+        return True
+    if user_id:
         db.execute(
-            "INSERT INTO messages(ticket_id, user_id, author, visibility, body, created_at, action_id) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (ticket_id, user_id, author, visibility, cleaned, timestamp, action_id),
+            "UPDATE tickets SET first_reply_at = COALESCE(first_reply_at, ?), "
+            "status = CASE WHEN status = 'open' THEN 'in_progress' ELSE status END WHERE id = ?",
+            (timestamp, ticket_id),
         )
-        if on_insert:
-            on_insert(db)
-        if internal:
-            return
-        if user_id:
-            db.execute(
-                "UPDATE tickets SET first_reply_at = COALESCE(first_reply_at, ?), "
-                "status = CASE WHEN status = 'open' THEN 'in_progress' ELSE status END WHERE id = ?",
-                (timestamp, ticket_id),
-            )
-        else:
-            db.execute("UPDATE tickets SET status = 'in_progress' WHERE id = ? AND status IN ('waiting', 'resolved')", (ticket_id,))
+    else:
+        db.execute("UPDATE tickets SET status = 'in_progress' WHERE id = ? AND status IN ('waiting', 'resolved')", (ticket_id,))
+    return True
 
 
 def updated_deadline(ticket, urgency: str | None) -> str:
+    """Recalculate the first-response deadline from intake time until the first reply freezes it."""
     return ticket["due_at"] if ticket["first_reply_at"] else first_response_due(ticket["created_at"], urgency)
+
+
+@dataclass(frozen=True)
+class SettingsChange:
+    queue: str
+    status: str
+    labels: dict  # language, script, category, urgency; None means uncertain
+    review_choice: str  # "", "handoff", or a queue key
+    reason: str
+
+
+def update_settings(db, staff: dict, ticket, change: SettingsChange) -> None:
+    """Apply a queue, status, and label change with its routing review and history.
+
+    Moving the queue is a transfer. A transfer or a route review needs a reason.
+    A ticket can't be resolved while another team's approval is pending.
+    """
+    labels = change.labels
+    if change.queue not in QUEUES or change.status not in STATUSES:
+        raise Invalid("Choose a valid queue and status.")
+    if change.review_choice and change.review_choice not in QUEUES and change.review_choice != "handoff":
+        raise Invalid("Choose a valid route review.")
+    if set(labels) != set(LABELS) or not labels["script"] or any(value and value not in LABELS[key] for key, value in labels.items()):
+        raise Invalid("Choose valid ticket labels.")
+    reason = clean_text(change.reason)
+    if len(reason) > MAX_REASON:
+        raise Invalid("The reason must fit in 400 characters.")
+    moved = change.queue != ticket["queue"]
+    review = change.review_choice if change.review_choice in QUEUES else (change.queue if moved and not change.review_choice else None)
+    if (moved or review) and not reason:
+        raise Invalid("Enter a reason for the transfer or route review.")
+    if change.status == "resolved" and ticket["status"] != "resolved":
+        waiting = pending_approval_teams(db, ticket["id"])
+        if waiting:
+            raise Invalid(f"Wait for the {' and '.join(team_name(team) for team in waiting)} to decide before resolving.")
+
+    if moved:
+        # Clear an assignee outside the new team before the queue changes, so the
+        # database never holds an assignee who can't work the ticket.
+        transfer(db, staff, ticket, change.queue, reason)
+        audit(db, ticket["id"], staff["id"], "Queue changed", f"{QUEUES[ticket['queue']]} → {QUEUES[change.queue]}. {reason}")
+    db.execute(
+        "UPDATE tickets SET queue = ?, status = ?, language = ?, script = ?, category = ?, urgency = ?, due_at = ? WHERE id = ?",
+        (change.queue, change.status, *(labels[key] for key in LABELS), updated_deadline(ticket, labels["urgency"]), ticket["id"]),
+    )
+    if review:
+        db.execute(
+            "INSERT INTO routing_reviews(ticket_id, user_id, expected_queue, reason, created_at) VALUES (?, ?, ?, ?, ?)",
+            (ticket["id"], staff["id"], review, reason, utc_now().isoformat()),
+        )
+        audit(db, ticket["id"], staff["id"], "Initial route reviewed", f"Expected {QUEUES[review]}. {reason}")
+    if change.status != ticket["status"]:
+        audit(db, ticket["id"], staff["id"], "Status changed", f"{STATUSES[ticket['status']]} → {STATUSES[change.status]}")
+    if any(ticket[key] != value for key, value in labels.items()):
+        audit(db, ticket["id"], staff["id"], "Labels updated", ", ".join(LABELS[key].get(value, "Uncertain") for key, value in labels.items()))
+
+
+def renew_access_link(db, staff: dict, ticket) -> str:
+    """Replace the customer's private link and return the new token. The old link stops working."""
+    token = secrets.token_urlsafe(32)
+    db.execute("UPDATE tickets SET access_hash = ? WHERE id = ?", (digest(token), ticket["id"]))
+    audit(db, ticket["id"], staff["id"], "Private link renewed", "A new customer access link was issued.")
+    return token

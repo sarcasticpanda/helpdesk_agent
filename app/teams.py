@@ -1,20 +1,24 @@
 """Team-scoped ticket access, assignment, sharing, cross-team approvals, and notifications.
 
-Functions take an open write connection so each action and its audit and
-notification rows commit together.
+Functions take an open write connection so each action and its history and
+notification rows commit together. They raise ``Invalid`` for requests the
+person can fix, ``Forbidden`` when they may see but not act, and ``NotFound``
+when they may not know a record exists.
 """
 
-from .errors import NotFound
-from .routing import QUEUES
+from .audit import audit
+from .errors import Forbidden, Invalid, NotFound
+from .labels import APPROVAL_STATUSES, LABELS, QUEUES
 from .sla import utc_now
-from .tickets import audit
+from .text import clean_text
 
 
-TEAM_ROLES = {"lead": "Lead", "member": "Member"}
-APPROVAL_STATUSES = {"pending": "Pending", "approved": "Approved", "declined": "Declined", "withdrawn": "Withdrawn"}
 SHARE_RULE_FIELDS = ("language", "category", "urgency")
 WORK, COLLABORATE = "work", "collaborate"
 MAX_NOTE = 400
+# A withdrawn request never happened as far as access is concerned. Decided requests
+# keep the asked team's read access, so the record of what they approved stays visible.
+GRANTS_ACCESS = "ap.status != 'withdrawn'"
 
 
 def team_name(team: str) -> str:
@@ -25,10 +29,10 @@ def _marks(values) -> str:
     return ",".join("?" * len(values))
 
 
-def _note(text: str, field: str) -> str:
-    cleaned = " ".join(str(text).split())
+def _note(text, field: str) -> str:
+    cleaned = clean_text(text)
     if not 1 <= len(cleaned) <= MAX_NOTE:
-        raise ValueError(f"Enter {field} of 1 to {MAX_NOTE} characters.")
+        raise Invalid(f"Enter {field} ({MAX_NOTE} characters at most).")
     return cleaned
 
 
@@ -39,17 +43,40 @@ def staff_name(db, user_id: int) -> str:
 # Access ---------------------------------------------------------------------
 
 def ticket_access(db, staff: dict, ticket) -> str | None:
-    """Work access lets staff change a ticket. Collaborate access lets them read it and add notes."""
+    """Work access lets staff change a ticket. Collaborate access lets them read it and add notes.
+
+    Admins and members of the owning team work a ticket. Teams it is shared with,
+    or asked to approve, collaborate. Assignment alone never grants access.
+    """
     if staff["role"] == "admin" or ticket["queue"] in staff["teams"]:
         return WORK
     teams = tuple(staff["teams"])
     if teams and db.execute(
         f"SELECT 1 FROM ticket_shares WHERE ticket_id = ? AND team IN ({_marks(teams)}) "
-        f"UNION ALL SELECT 1 FROM approvals WHERE ticket_id = ? AND team IN ({_marks(teams)}) LIMIT 1",
+        f"UNION ALL SELECT 1 FROM approvals ap WHERE ap.ticket_id = ? AND ap.team IN ({_marks(teams)}) AND {GRANTS_ACCESS} LIMIT 1",
         (ticket["id"], *teams, ticket["id"], *teams),
     ).fetchone():
         return COLLABORATE
     return None
+
+
+def load_ticket(db, staff: dict, reference: str, need: str = WORK):
+    """Fetch a ticket the person may open, with their access level.
+
+    A ticket they can't open is reported as not found, so its existence stays hidden.
+    """
+    ticket = db.execute("SELECT * FROM tickets WHERE reference = ?", (reference,)).fetchone()
+    access = ticket_access(db, staff, ticket) if ticket else None
+    if access is None:
+        raise NotFound("That ticket could not be found, or it belongs to a team you're not in.")
+    if need == WORK and access != WORK:
+        raise Forbidden(f"Only the {team_name(ticket['queue'])} can change this ticket. You can read it and add internal notes.")
+    return ticket, access
+
+
+def require_work(db, staff: dict, ticket) -> None:
+    if ticket_access(db, staff, ticket) != WORK:
+        raise Forbidden(f"Only the {team_name(ticket['queue'])} can do this.")
 
 
 def shared_condition(staff: dict, alias: str = "t") -> tuple[str, tuple]:
@@ -57,7 +84,7 @@ def shared_condition(staff: dict, alias: str = "t") -> tuple[str, tuple]:
     teams = tuple(staff["teams"]) or ("",)
     return (
         f"(EXISTS (SELECT 1 FROM ticket_shares s WHERE s.ticket_id = {alias}.id AND s.team IN ({_marks(teams)})) "
-        f"OR EXISTS (SELECT 1 FROM approvals ap WHERE ap.ticket_id = {alias}.id AND ap.team IN ({_marks(teams)})))",
+        f"OR EXISTS (SELECT 1 FROM approvals ap WHERE ap.ticket_id = {alias}.id AND ap.team IN ({_marks(teams)}) AND {GRANTS_ACCESS}))",
         (*teams, *teams),
     )
 
@@ -74,7 +101,7 @@ def awaiting_condition(staff: dict, alias: str = "t") -> tuple[str, tuple]:
 
 
 def visible_condition(staff: dict, alias: str = "t") -> tuple[str, tuple]:
-    """SQL condition that limits a ticket query to tickets this person can open."""
+    """SQL condition that limits a ticket query to tickets this person can open. Mirrors ``ticket_access``."""
     if staff["role"] == "admin":
         return "1 = 1", ()
     teams = tuple(staff["teams"]) or ("",)
@@ -119,15 +146,22 @@ def notify(db, user_ids, ticket_id: int | None, body: str, *, actor_id: int | No
     )
 
 
-def unread_count(db, user_id: int) -> int:
-    return db.execute("SELECT count(*) FROM notifications WHERE user_id = ? AND read_at IS NULL", (user_id,)).fetchone()[0]
+def unread_count(db, staff: dict) -> int:
+    visible, args = visible_condition(staff)
+    return db.execute(
+        f"SELECT count(*) FROM notifications n LEFT JOIN tickets t ON t.id = n.ticket_id "
+        f"WHERE n.user_id = ? AND n.read_at IS NULL AND (n.ticket_id IS NULL OR {visible})",
+        (staff["id"], *args),
+    ).fetchone()[0]
 
 
-def notification_list(db, user_id: int, limit: int = 60) -> list[dict]:
+def notification_list(db, staff: dict, limit: int = 60) -> list[dict]:
+    """Recent notifications, hiding any about a ticket the person can no longer open."""
+    visible, args = visible_condition(staff)
     return [dict(row) for row in db.execute(
-        "SELECT n.id, n.body, n.created_at, n.read_at, t.reference FROM notifications n "
-        "LEFT JOIN tickets t ON t.id = n.ticket_id WHERE n.user_id = ? ORDER BY n.read_at IS NOT NULL, n.id DESC LIMIT ?",
-        (user_id, limit),
+        f"SELECT n.id, n.body, n.created_at, n.read_at, t.reference FROM notifications n LEFT JOIN tickets t ON t.id = n.ticket_id "
+        f"WHERE n.user_id = ? AND (n.ticket_id IS NULL OR {visible}) ORDER BY n.read_at IS NOT NULL, n.id DESC LIMIT ?",
+        (staff["id"], *args, limit),
     )]
 
 
@@ -135,10 +169,32 @@ def mark_all_read(db, user_id: int) -> None:
     db.execute("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL", (utc_now().isoformat(), user_id))
 
 
-# Intake ---------------------------------------------------------------------
+# Share rules and intake -----------------------------------------------------
 
 def share_rules(db) -> list[dict]:
     return [dict(row) for row in db.execute("SELECT * FROM share_rules ORDER BY id")]
+
+
+def save_share_rule(db, rule_id: int | None, filters: dict, team: str, enabled: bool) -> str:
+    if team not in QUEUES:
+        raise Invalid("Choose a team to share with.")
+    if set(filters) != set(SHARE_RULE_FIELDS) or any(value and value not in LABELS[key] for key, value in filters.items()):
+        raise Invalid("Choose a valid condition for each field.")
+    if not any(filters.values()):
+        raise Invalid("Choose at least one condition so the team is not told about every ticket.")
+    values = (*(filters[key] for key in SHARE_RULE_FIELDS), team, int(enabled))
+    if rule_id:
+        if not db.execute("UPDATE share_rules SET language = ?, category = ?, urgency = ?, team = ?, enabled = ? WHERE id = ?", (*values, rule_id)).rowcount:
+            raise NotFound("That share rule no longer exists.")
+    else:
+        db.execute("INSERT INTO share_rules(language, category, urgency, team, enabled) VALUES (?, ?, ?, ?, ?)", values)
+    return f"Saved share rule for {QUEUES[team]}"
+
+
+def delete_share_rule(db, rule_id: int | None) -> str:
+    if not rule_id or not db.execute("DELETE FROM share_rules WHERE id = ?", (rule_id,)).rowcount:
+        raise NotFound("That share rule no longer exists.")
+    return f"Removed share rule {rule_id}"
 
 
 def matching_share_teams(db, labels: dict, owning_queue: str) -> list[str]:
@@ -186,9 +242,9 @@ def assign(db, staff: dict, ticket, assignee_id: int | None) -> None:
         taking = assignee_id == staff["id"] and current is None
         releasing = assignee_id is None and current == staff["id"]
         if not (taking or releasing):
-            raise ValueError("Only a team lead or an admin can assign this ticket to someone else.")
+            raise Invalid("Only a team lead or an admin can assign this ticket to someone else.")
     if assignee_id is not None and not is_member(db, assignee_id, ticket["queue"]):
-        raise ValueError(f"Choose an active member of the {team_name(ticket['queue'])}.")
+        raise Invalid(f"Choose an active member of the {team_name(ticket['queue'])}.")
     db.execute("UPDATE tickets SET assignee_id = ? WHERE id = ?", (assignee_id, ticket["id"]))
     if assignee_id is None:
         audit(db, ticket["id"], staff["id"], "Unassigned", "The ticket returned to the team queue.")
@@ -197,28 +253,35 @@ def assign(db, staff: dict, ticket, assignee_id: int | None) -> None:
     notify(db, [assignee_id], ticket["id"], f"{staff['name']} assigned {ticket['reference']} to you.", actor_id=staff["id"])
 
 
+def unassign_where(db, actor_id: int, why: str, condition: str, args: tuple) -> None:
+    """Clear assignments matching a condition, with a history entry on each ticket."""
+    for row in db.execute(f"SELECT id FROM tickets WHERE assignee_id IS NOT NULL AND {condition}", args).fetchall():
+        audit(db, row["id"], actor_id, "Unassigned", why)
+    db.execute(f"UPDATE tickets SET assignee_id = NULL WHERE assignee_id IS NOT NULL AND {condition}", args)
+
+
 def transfer(db, staff: dict, ticket, new_queue: str, reason: str) -> None:
-    """Record the side effects of moving a ticket to another team's queue.
+    """Prepare a ticket to move to another team's queue. Call before changing ``tickets.queue``.
 
     The previous team keeps read access, except Triage, whose job ends at routing.
-    An assignee outside the receiving team is removed.
+    An assignee outside the receiving team is removed, and a pending approval from
+    the receiving team is withdrawn because a team can't approve its own ticket.
     """
     previous = ticket["queue"]
+    now = utc_now().isoformat()
     if previous != "triage":
         db.execute(
             "INSERT OR IGNORE INTO ticket_shares(ticket_id, team, added_by, reason, created_at) VALUES (?, ?, ?, ?, ?)",
-            (ticket["id"], previous, staff["id"], f"Owned the ticket before it moved to {QUEUES[new_queue]}", utc_now().isoformat()),
+            (ticket["id"], previous, staff["id"], f"Owned the ticket before it moved to {QUEUES[new_queue]}", now),
         )
     db.execute("DELETE FROM ticket_shares WHERE ticket_id = ? AND team = ?", (ticket["id"], new_queue))
-    # The owning team can't decide its own approval, so a request to the new owner would block resolving forever.
     if db.execute(
         "UPDATE approvals SET status = 'withdrawn', decided_by = ?, decided_at = ? WHERE ticket_id = ? AND team = ? AND status = 'pending'",
-        (staff["id"], utc_now().isoformat(), ticket["id"], new_queue),
+        (staff["id"], now, ticket["id"], new_queue),
     ).rowcount:
         audit(db, ticket["id"], staff["id"], "Approval withdrawn", f"The {team_name(new_queue)} now owns the ticket.")
     if ticket["assignee_id"] and not is_member(db, ticket["assignee_id"], new_queue):
-        db.execute("UPDATE tickets SET assignee_id = NULL WHERE id = ?", (ticket["id"],))
-        audit(db, ticket["id"], staff["id"], "Unassigned", f"The previous assignee is not in the {team_name(new_queue)}.")
+        unassign_where(db, staff["id"], f"The previous assignee is not in the {team_name(new_queue)}.", "id = ?", (ticket["id"],))
     notify(db, team_member_ids(db, new_queue), ticket["id"],
            f"{staff['name']} transferred {ticket['reference']} to {QUEUES[new_queue]}: {reason}", actor_id=staff["id"])
 
@@ -235,14 +298,14 @@ def shared_teams(db, ticket_id: int) -> list[dict]:
 
 def share_with_team(db, staff: dict, ticket, team: str, reason: str) -> None:
     if team not in QUEUES or team == ticket["queue"]:
-        raise ValueError("Choose a team other than the one that owns this ticket.")
+        raise Invalid("Choose a team other than the one that owns this ticket.")
     reason = _note(reason, "a reason")
     inserted = db.execute(
         "INSERT OR IGNORE INTO ticket_shares(ticket_id, team, added_by, reason, created_at) VALUES (?, ?, ?, ?, ?)",
         (ticket["id"], team, staff["id"], reason, utc_now().isoformat()),
     ).rowcount
     if not inserted:
-        raise ValueError(f"This ticket is already shared with the {team_name(team)}.")
+        raise Invalid(f"This ticket is already shared with the {team_name(team)}.")
     audit(db, ticket["id"], staff["id"], "Shared with team", f"{team_name(team)}. {reason}")
     notify(db, team_member_ids(db, team), ticket["id"],
            f"{staff['name']} shared {ticket['reference']} with your team: {reason}", actor_id=staff["id"])
@@ -274,15 +337,21 @@ def can_decide(staff: dict, approval, owning_queue: str) -> bool:
     return staff["role"] == "admin" or approval["team"] in staff["teams"]
 
 
+def eligible_reviewers(db, team: str, owning_queue: str, requester_id: int) -> set[int]:
+    return team_member_ids(db, team) - team_member_ids(db, owning_queue) - {requester_id}
+
+
 def request_approval(db, staff: dict, ticket, team: str, request: str) -> None:
+    if ticket["status"] == "resolved":
+        raise Invalid("Reopen the ticket before asking another team to approve it.")
     if team not in QUEUES or team in (ticket["queue"], "triage"):
-        raise ValueError("Ask a team other than Triage or the team that owns this ticket.")
+        raise Invalid("Ask a team other than Triage or the team that owns this ticket.")
     request = _note(request, "what the team should approve")
     if db.execute("SELECT 1 FROM approvals WHERE ticket_id = ? AND team = ? AND status = 'pending'", (ticket["id"], team)).fetchone():
-        raise ValueError(f"A request to the {team_name(team)} is already pending.")
-    reviewers = team_member_ids(db, team) - team_member_ids(db, ticket["queue"]) - {staff["id"]}
+        raise Invalid(f"A request to the {team_name(team)} is already pending.")
+    reviewers = eligible_reviewers(db, team, ticket["queue"], staff["id"])
     if not reviewers:
-        raise ValueError(f"The {team_name(team)} has no active member outside the {team_name(ticket['queue'])} who can approve this.")
+        raise Invalid(f"The {team_name(team)} has no active member outside the {team_name(ticket['queue'])} who can approve this.")
     db.execute(
         "INSERT INTO approvals(ticket_id, team, requested_by, request, created_at) VALUES (?, ?, ?, ?, ?)",
         (ticket["id"], team, staff["id"], request, utc_now().isoformat()),
@@ -292,25 +361,30 @@ def request_approval(db, staff: dict, ticket, team: str, request: str) -> None:
 
 
 def _pending(db, ticket, approval_id: int):
+    if not -2 ** 63 <= approval_id < 2 ** 63:
+        raise NotFound("That approval request could not be found.")
     row = db.execute("SELECT * FROM approvals WHERE id = ? AND ticket_id = ?", (approval_id, ticket["id"])).fetchone()
     if not row:
         raise NotFound("That approval request could not be found.")
     if row["status"] != "pending":
-        raise ValueError("This request was already decided. Reload the ticket to see the result.")
+        raise Invalid("This request was already decided. Reload the ticket to see the result.")
     return row
 
 
 def decide_approval(db, staff: dict, ticket, approval_id: int, decision: str, note: str) -> None:
     row = _pending(db, ticket, approval_id)
     if decision not in ("approved", "declined"):
-        raise ValueError("Choose approve or decline.")
+        raise Invalid("Choose approve or decline.")
     if row["requested_by"] == staff["id"]:
-        raise ValueError("Someone other than the requester must decide this request.")
+        raise Invalid("Someone other than the requester must decide this request.")
     if not can_decide(staff, row, ticket["queue"]):
-        raise ValueError(f"Only a {team_name(row['team'])} member or an admin outside the {team_name(ticket['queue'])} can decide this request.")
-    note = _note(note, "a reason for declining") if decision == "declined" or note.strip() else ""
+        raise Invalid(f"Only a {team_name(row['team'])} member or an admin outside the {team_name(ticket['queue'])} can decide this request.")
+    if decision == "declined":
+        note = _note(note, "a reason for declining")
+    else:
+        note = _note(note, "a note") if clean_text(note) else ""
     db.execute(
-        "UPDATE approvals SET status = ?, decided_by = ?, decision_note = ?, decided_at = ? WHERE id = ?",
+        "UPDATE approvals SET status = ?, decided_by = ?, decision_note = ?, decided_at = ? WHERE id = ? AND status = 'pending'",
         (decision, staff["id"], note, utc_now().isoformat(), row["id"]),
     )
     verb = APPROVAL_STATUSES[decision].lower()
@@ -322,12 +396,29 @@ def decide_approval(db, staff: dict, ticket, approval_id: int, decision: str, no
 def withdraw_approval(db, staff: dict, ticket, approval_id: int) -> None:
     row = _pending(db, ticket, approval_id)
     if staff["role"] != "admin" and row["requested_by"] != staff["id"]:
-        raise ValueError("Only the requester or an admin can withdraw this request.")
+        raise Invalid("Only the requester or an admin can withdraw this request.")
     db.execute(
-        "UPDATE approvals SET status = 'withdrawn', decided_by = ?, decided_at = ? WHERE id = ?",
+        "UPDATE approvals SET status = 'withdrawn', decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending'",
         (staff["id"], utc_now().isoformat(), row["id"]),
     )
     audit(db, ticket["id"], staff["id"], "Approval withdrawn", team_name(row["team"]))
+
+
+def warn_orphaned_approvals(db, actor_id: int, teams) -> None:
+    """Tell requesters when a team change leaves nobody able to decide their pending request.
+
+    The request stays pending so nothing is approved by default. The requester or
+    an admin can withdraw it, or an admin can add a reviewer.
+    """
+    for team in set(teams):
+        for row in db.execute(
+            "SELECT a.id, a.ticket_id, a.requested_by, t.queue, t.reference FROM approvals a JOIN tickets t ON t.id = a.ticket_id "
+            "WHERE a.team = ? AND a.status = 'pending'", (team,),
+        ).fetchall():
+            if not eligible_reviewers(db, team, row["queue"], row["requested_by"]):
+                notify(db, [row["requested_by"]], row["ticket_id"],
+                       f"Nobody in the {team_name(team)} can decide your request on {row['reference']} now. Withdraw it or ask an admin to add a reviewer.",
+                       actor_id=actor_id)
 
 
 # Customer context -----------------------------------------------------------

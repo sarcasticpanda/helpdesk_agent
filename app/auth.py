@@ -5,10 +5,9 @@ import secrets
 import time
 
 from .db import Database
-from .routing import QUEUES
+from .labels import TEAMS
 
 
-TEAMS = tuple(QUEUES)
 SESSION_COOKIE = "helpdesk_session"
 SESSION_SECONDS = 8 * 3600
 SCRYPT_COST = 16384  # Tests lower this in tests/conftest.py. Changing it invalidates stored hashes.
@@ -89,21 +88,24 @@ def sign_in(database: Database, username: str, password: str) -> str | None:
     return token
 
 
+def staff_record(db, user_id: int) -> dict | None:
+    """The active staff member with their team roles, as routes and templates use it."""
+    user = db.execute(
+        "SELECT id, username, role, display_name, is_owner, must_change_password FROM staff WHERE id = ? AND active = 1", (user_id,),
+    ).fetchone()
+    if not user:
+        return None
+    teams = dict(db.execute("SELECT team, role FROM team_members WHERE user_id = ? ORDER BY team", (user_id,)).fetchall())
+    return {**dict(user), "name": user["display_name"] or user["username"], "teams": teams}
+
+
 def current_user(database: Database, token: str) -> dict | None:
-    """Return the signed-in staff member with their team roles, or None."""
+    """Return the signed-in staff member for a session token, or None."""
     if not token:
         return None
     with database.connect() as db:
-        user = db.execute(
-            "SELECT staff.id, username, role, display_name, is_owner, must_change_password FROM staff "
-            "JOIN sessions ON staff.id = sessions.user_id "
-            "WHERE token_hash = ? AND expires_at > ? AND staff.active = 1",
-            (digest(token), int(time.time())),
-        ).fetchone()
-        if not user:
-            return None
-        teams = dict(db.execute("SELECT team, role FROM team_members WHERE user_id = ? ORDER BY team", (user["id"],)).fetchall())
-    return {**dict(user), "name": user["display_name"] or user["username"], "teams": teams}
+        session = db.execute("SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?", (digest(token), int(time.time()))).fetchone()
+        return staff_record(db, session["user_id"]) if session else None
 
 
 def end_sessions(db, user_id: int) -> None:

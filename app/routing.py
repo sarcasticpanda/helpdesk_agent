@@ -3,26 +3,10 @@ import unicodedata
 from dataclasses import dataclass, replace
 
 from .classification import Classification
+from .errors import Invalid, NotFound
+from .labels import CATEGORIES, LANGUAGES, LABELS, QUEUES, SCRIPTS, URGENCIES  # noqa: F401 (re-exported)
 
 
-CATEGORIES = {
-    "billing": "Billing",
-    "technical": "Technical",
-    "security": "Security incident",
-    "account": "Account",
-    "other": "Other",
-}
-QUEUES = {
-    "triage": "Triage",
-    "security": "Security",
-    "billing": "Billing",
-    "technical": "Technical",
-    "account": "Account",
-    "general": "General",
-}
-LANGUAGES = {"en": "English", "hi": "Hindi", "bn": "Bangla"}
-SCRIPTS = {"latin": "Latin", "devanagari": "Devanagari", "bengali": "Bengali", "mixed": "Mixed", "unknown": "Uncertain"}
-URGENCIES = {"normal": "Normal", "high": "High", "urgent": "Urgent"}
 DEFAULT_QUEUES = {"billing": "billing", "technical": "technical", "security": "security", "account": "account", "other": "general"}
 MATCH_FIELDS = ("language", "script", "category", "urgency")
 
@@ -66,3 +50,58 @@ def select_route(prediction: Classification, subject: str, body: str, rules: lis
         if all(not rule[key] or rule[key] == getattr(prediction, key) for key in MATCH_FIELDS):
             return Decision(rule["queue"], f"Rule {rule['name']}", prediction)
     return Decision(DEFAULT_QUEUES[prediction.category], "Default category queue", prediction)
+
+
+# Stored routing policy ---------------------------------------------------------
+
+@dataclass(frozen=True)
+class Policy:
+    threshold: float
+    revision: int
+    rules: list[dict]
+
+
+def load_policy(db) -> Policy:
+    """The confidence threshold, revision, and enabled rules in evaluation order."""
+    settings = db.execute("SELECT threshold, revision FROM routing_settings WHERE id = 1").fetchone()
+    rules = [dict(rule) for rule in db.execute("SELECT * FROM routing_rules WHERE enabled = 1 ORDER BY priority, id")]
+    return Policy(settings["threshold"], settings["revision"], rules)
+
+
+def _bump_revision(db) -> None:
+    db.execute("UPDATE routing_settings SET revision = revision + 1 WHERE id = 1")
+
+
+def set_threshold(db, threshold: float) -> str:
+    if not 0 <= threshold <= 1:
+        raise Invalid("Confidence must be between 0 and 1.")
+    db.execute("UPDATE routing_settings SET threshold = ? WHERE id = 1", (threshold,))
+    _bump_revision(db)
+    return f"Confidence threshold set to {threshold:.2f}"
+
+
+def save_rule(db, rule_id: int | None, name: str, priority: int | None, enabled: bool, filters: dict, queue: str) -> str:
+    name = " ".join(name.split())
+    if not name or len(name) > 70 or queue not in QUEUES or priority is None or not 0 <= priority <= 9999:
+        raise Invalid("Enter a rule name, priority between 0 and 9,999, and destination queue.")
+    if set(filters) != set(MATCH_FIELDS) or any(value and value not in LABELS[key] for key, value in filters.items()):
+        raise Invalid("Choose a valid condition for each field.")
+    values = (name, priority, int(enabled), *(filters[key] for key in MATCH_FIELDS), queue)
+    if rule_id:
+        updated = db.execute(
+            "UPDATE routing_rules SET name=?, priority=?, enabled=?, language=?, script=?, category=?, urgency=?, queue=? WHERE id=?",
+            (*values, rule_id),
+        ).rowcount
+        if not updated:
+            raise NotFound("That routing rule no longer exists.")
+    else:
+        db.execute("INSERT INTO routing_rules(name, priority, enabled, language, script, category, urgency, queue) VALUES (?,?,?,?,?,?,?,?)", values)
+    _bump_revision(db)
+    return f"Saved rule {name}"
+
+
+def delete_rule(db, rule_id: int | None) -> str:
+    if not rule_id or not db.execute("DELETE FROM routing_rules WHERE id = ?", (rule_id,)).rowcount:
+        raise NotFound("That routing rule no longer exists.")
+    _bump_revision(db)
+    return f"Removed rule {rule_id}"

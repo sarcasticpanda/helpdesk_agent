@@ -2,8 +2,14 @@
 {% block title %}Deskline Helpdesk{% endblock %}
 {% block content %}
 <section class="surface narrow">
+    {% if customer_copy is defined %}
+    <h1>{{ customer_copy.error_title }}</h1>
+    <p dir="auto">{{ error }}</p>
+    <a class="button primary" href="/?lang={{ customer_language }}">{{ customer_copy.error_back }}</a>
+    {% else %}
     <h1>Unable to open this page</h1>
     <p>{{ error }}</p>
     <a class="button primary" href="{{ '/staff/queues' if request.state.staff else '/' }}">{{ 'Back to queues' if request.state.staff else 'Go to support' }}</a>
+    {% endif %}
 </section>
 {% endblock %}

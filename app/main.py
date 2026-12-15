@@ -1,61 +1,74 @@
 import json
 import logging
+import secrets
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
 
 from .auth import SESSION_COOKIE, bootstrap_staff, csrf_token, current_user
 from .classification import Classifier
+from .customer_copy import customer_context
 from .db import Database
 from .errors import Forbidden, NotFound
 from .intake import create_ticket, validated_submission
+from .labels import APPROVAL_STATUSES, LABELS, QUEUES, STATUSES, TEAM_ROLES
 from .routes import account, admin, people, public, tickets
-from .routing import CATEGORIES, LANGUAGES, QUEUES, SCRIPTS, URGENCIES
 from .settings import ROOT, Settings
-from .sla import sla_text
-from .teams import APPROVAL_STATUSES, TEAM_ROLES
-from .tickets import STATUSES
+from .sla import sla_state, sla_text
 from .web import MAX_UPLOAD_BYTES, page
 
 
-LOGGER = logging.getLogger(__name__)
-LABELS = {"language": LANGUAGES, "script": SCRIPTS, "category": CATEGORIES, "urgency": URGENCIES}
+LOGGER = logging.getLogger("helpdesk")
 PASSWORD_PATHS = {"/staff/account", "/staff/sign-out"}
+UNAUTHENTICATED_PATHS = ("/static/", "/health")
 
 
-def seed_samples(database: Database, classifier: Classifier, samples) -> None:
+def configure_logging() -> None:
+    """One line per event on stderr, which Docker and uvicorn both collect."""
+    if not logging.getLogger().handlers:
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+
+
+def seed_samples(database: Database, classifier: Classifier, samples) -> int:
     with database.connect() as db:
         seeded = {row[0] for row in db.execute("SELECT external_id FROM tickets WHERE source = 'sample'")}
+    added = 0
     with samples.open(encoding="utf-8") as stream:
         for line in stream:
             row = json.loads(line)
             if row["sample_id"] not in seeded:
                 submission = validated_submission(f"{row['sample_id']}@example.com", row["subject"], row["body"], "sample", row["sample_id"])
                 create_ticket(database, classifier, submission)
+                added += 1
+    return added
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
+    configure_logging()
     settings = settings or Settings.load()
     database = Database(settings.database)
     templates = Jinja2Templates(directory=ROOT / "app" / "templates")
     templates.env.globals.update(
         queues=QUEUES, statuses=STATUSES, labels=LABELS, team_roles=TEAM_ROLES, approval_statuses=APPROVAL_STATUSES,
-        sla_text=sla_text, timestamp=lambda value: value[:16].replace("T", " ") + " UTC",
+        sla_text=sla_text, sla_state=sla_state, timestamp=lambda value: value[:16].replace("T", " ") + " UTC",
     )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        database.initialize()
+        applied = database.initialize()
+        LOGGER.info("database ready migrations_applied=%s", applied or "none")
         load_samples = settings.seed_samples and settings.samples.is_file()
         bootstrap_staff(database, demo_accounts=load_samples)
         app.state.classifier = Classifier(settings.samples)
         if load_samples:
-            seed_samples(database, app.state.classifier, settings.samples)
-        LOGGER.info("Helpdesk database initialized")
+            LOGGER.info("sample tickets loaded added=%s", seed_samples(database, app.state.classifier, settings.samples))
+        LOGGER.info("helpdesk ready draft_model=%s", settings.drafts_model)
         yield
 
     app = FastAPI(title="Deskline Helpdesk", lifespan=lifespan)
@@ -64,40 +77,75 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for module in (public, account, tickets, admin, people):
         app.include_router(module.router)
 
+    def error_page(request: Request, status: int, message: str):
+        """A styled error page. Customer pages keep the customer's chosen language."""
+        path = request.url.path
+        if path == "/" or path.startswith(("/customer/", "/tickets")):
+            context = customer_context(request.query_params.get("lang", "en"), message)
+            return page(request, "error.html", status=status, error=context["customer_error"], **context)
+        return page(request, "error.html", status=status, error=message)
+
     @app.middleware("http")
     async def page_context(request: Request, call_next):
+        started = time.perf_counter()
+        request_id = secrets.token_hex(4)
+        request.state.staff, request.state.csrf = None, csrf_token("")
         length = request.headers.get("content-length", "0")
         if length.isdigit() and int(length) > MAX_UPLOAD_BYTES + 16_384:
-            return JSONResponse({"detail": "This request is too large."}, status_code=413)
-        token = request.cookies.get(SESSION_COOKIE, "")
-        staff = request.state.staff = current_user(database, token)
-        request.state.csrf = csrf_token(token)
-        if staff and staff["must_change_password"] and request.url.path.startswith("/staff/") and request.url.path not in PASSWORD_PATHS:
-            # Someone else knows a temporary password, so it only opens the password form.
-            response = RedirectResponse("/staff/account", 303)
+            response = error_page(request, 413, "This request is too large.")
         else:
-            response = await call_next(request)
+            if not request.url.path.startswith(UNAUTHENTICATED_PATHS):
+                token = request.cookies.get(SESSION_COOKIE, "")
+                request.state.staff, request.state.csrf = current_user(database, token), csrf_token(token)
+            staff = request.state.staff
+            if staff and staff["must_change_password"] and request.url.path.startswith("/staff/") and request.url.path not in PASSWORD_PATHS:
+                # Someone else knows a temporary password, so it only opens the password form.
+                response = RedirectResponse("/staff/account", 303)
+            else:
+                response = await call_next(request)
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
+        response.headers["X-Request-ID"] = request_id
         response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
         if not request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-store"
+            # Log paths only: query strings can hold search text, and customer links are secrets.
+            path = "/customer/…" if request.url.path.startswith("/customer/") else request.url.path
+            LOGGER.info("request id=%s method=%s path=%s status=%s ms=%.0f user=%s", request_id, request.method, path,
+                        response.status_code, (time.perf_counter() - started) * 1000, (request.state.staff or {}).get("username", "-"))
         return response
 
     @app.exception_handler(HTTPException)
     async def browser_error(request: Request, exc: HTTPException):
         if exc.status_code == 401:
             return RedirectResponse("/staff/sign-in", 303)
-        return page(request, "error.html", status=exc.status_code, error=exc.detail)
+        if exc.status_code == 429:
+            LOGGER.warning("rate limited path=%s", request.url.path)
+        return error_page(request, exc.status_code, exc.detail)
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, exc: RequestValidationError):
+        # A malformed id in the path means no such record; a malformed query is a bad request.
+        in_path = any(error.get("loc", ("",))[0] == "path" for error in exc.errors())
+        return error_page(request, 404 if in_path else 422, "That page could not be found." if in_path else "Check the address and try again.")
 
     @app.exception_handler(NotFound)
     async def not_found(request: Request, exc: NotFound):
-        return page(request, "error.html", status=404, error=str(exc))
+        return error_page(request, 404, str(exc))
 
     @app.exception_handler(Forbidden)
     async def forbidden(request: Request, exc: Forbidden):
-        return page(request, "error.html", status=403, error=str(exc))
+        return error_page(request, 403, str(exc))
+
+    @app.exception_handler(Exception)
+    async def server_error(request: Request, exc: Exception):
+        LOGGER.exception("unhandled error path=%s", request.url.path)
+        return page(request, "error.html", status=500, error="Something went wrong on our side. Try again in a moment.")
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        return RedirectResponse("/static/favicon.svg", 301)
 
     return app
 
