@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Notifications · Deskline{% endblock %}
+{% block content %}
+<div class="narrow">
+    <div class="page-heading"><div><h1>Notifications</h1><p class="muted">Transfers, assignments, shared tickets, and approval requests for you and your teams.</p></div>
+    {% if unread %}<form method="post" action="/staff/notifications/read"><input type="hidden" name="csrf" value="{{ request.state.csrf }}"><button class="button secondary">Mark all as read</button></form>{% endif %}</div>
+    {% if items %}
+    <ul class="surface notification-list">
+        {% for item in items %}
+        <li class="{{ 'unread' if not item.read_at }}">
+            {% if not item.read_at %}<span class="visually-hidden">Unread: </span>{% endif %}
+            <p dir="auto">{{ item.body }}</p>
+            <span class="muted small"><time datetime="{{ item.created_at }}">{{ timestamp(item.created_at) }}</time>{% if item.reference %} · <a href="/staff/tickets/{{ item.reference }}">Open {{ item.reference }}</a>{% endif %}</span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <div class="surface empty-state"><h2>You’re all caught up</h2><p class="muted">You’ll be notified when a ticket is assigned to you, transferred or shared with your team, or needs your team’s approval.</p></div>
+    {% endif %}
+</div>
+{% endblock %}

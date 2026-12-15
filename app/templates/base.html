@@ -6,7 +6,7 @@
     <meta name="description" content="Request and manage support in English, Hindi, and Bangla.">
     <title>{% block title %}Deskline Helpdesk{% endblock %}</title>
     <link rel="stylesheet" href="/static/main.css">
-    <link rel="icon" href="/static/favicon.png" type="image/png">
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 </head>
 <body>
     <a class="skip" href="#main">{{ customer_copy.skip if customer_copy is defined else 'Skip to content' }}</a>
@@ -14,16 +14,22 @@
         <nav class="shell navigation" aria-label="Main navigation">
             <a class="brand" href="{{ '/?lang=' + customer_language if customer_copy is defined else ('/staff/queues' if request.state.staff else '/') }}"><span class="brand-mark" aria-hidden="true">D</span>Deskline</a>
             {% if request.state.staff and customer_copy is not defined %}
+            {% set path = request.url.path %}
             <div class="nav-links">
-                <a href="/staff/queues" {% if request.url.path.startswith('/staff/queues') or request.url.path.startswith('/staff/tickets') %}aria-current="page"{% endif %}>Queues</a>
-                <a href="/staff/import" {% if request.url.path == '/staff/import' %}aria-current="page"{% endif %}>Import</a>
-                <a href="/staff/reports" {% if request.url.path == '/staff/reports' %}aria-current="page"{% endif %}>Reports</a>
-                {% if request.state.staff.role == 'admin' %}<a href="/staff/routing" {% if request.url.path == '/staff/routing' %}aria-current="page"{% endif %}>Routing</a>{% endif %}
+                <a href="/staff/queues" {% if path.startswith('/staff/queues') or path.startswith('/staff/tickets') %}aria-current="page"{% endif %}>Queues</a>
+                <a href="/staff/notifications" {% if path == '/staff/notifications' %}aria-current="page"{% endif %}>Notifications{% if unread %}<span class="count-badge" aria-label="{{ unread }} unread">{{ unread if unread < 100 else '99+' }}</span>{% endif %}</a>
+                <a href="/staff/import" {% if path == '/staff/import' %}aria-current="page"{% endif %}>Import</a>
+                <a href="/staff/reports" {% if path == '/staff/reports' %}aria-current="page"{% endif %}>Reports</a>
+                <a href="/staff/people" {% if path == '/staff/people' %}aria-current="page"{% endif %}>People</a>
+                {% if request.state.staff.role == 'admin' %}<a href="/staff/routing" {% if path == '/staff/routing' %}aria-current="page"{% endif %}>Routing</a>{% endif %}
             </div>
-            <form class="signout" method="post" action="/staff/sign-out">
-                <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
-                <button class="nav-button">Sign out</button>
-            </form>
+            <div class="nav-account">
+                <a class="account-link" href="/staff/account" {% if path == '/staff/account' %}aria-current="page"{% endif %}>{{ request.state.staff.name }}</a>
+                <form class="signout" method="post" action="/staff/sign-out">
+                    <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                    <button class="nav-button">Sign out</button>
+                </form>
+            </div>
             {% else %}
             <a class="nav-button" href="{{ '/staff/queues' if request.state.staff else '/staff/sign-in' }}">{{ customer_copy.staff if customer_copy is defined else 'Staff sign-in' }}</a>
             {% endif %}

@@ -8,6 +8,7 @@ from .classification import Classifier
 from .db import Database
 from .routing import select_route
 from .sla import first_response_due, utc_now
+from .teams import on_ticket_created
 
 
 EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
@@ -26,6 +27,7 @@ class Submission:
 class Receipt:
     reference: str
     token: str | None
+    queue: str
 
 
 def validated_submission(email, subject, body, source="web", external_id=None) -> Submission:
@@ -45,14 +47,14 @@ def create_ticket(database: Database, classifier: Classifier, submission: Submis
     with database.connect(write=True) as db:
         if submission.external_id:
             existing = db.execute(
-                "SELECT reference, email, subject, body FROM tickets JOIN messages ON tickets.id = messages.ticket_id "
+                "SELECT reference, queue, email, subject, body FROM tickets JOIN messages ON tickets.id = messages.ticket_id "
                 "WHERE source = ? AND external_id = ? ORDER BY messages.id LIMIT 1",
                 (submission.source, submission.external_id),
             ).fetchone()
             if existing:
                 if (existing["email"], existing["subject"], existing["body"]) != (submission.email, submission.subject, submission.body):
                     raise ValueError("This message_id already belongs to different content.")
-                return Receipt(existing["reference"], None)
+                return Receipt(existing["reference"], None, existing["queue"])
         settings = db.execute("SELECT threshold, revision FROM routing_settings WHERE id = 1").fetchone()
         rules = [dict(rule) for rule in db.execute("SELECT * FROM routing_rules WHERE enabled = 1 ORDER BY priority, id")]
         decision = select_route(prediction, submission.subject, submission.body, rules, settings["threshold"])
@@ -76,4 +78,5 @@ def create_ticket(database: Database, classifier: Classifier, submission: Submis
             "INSERT INTO audit_events(ticket_id, event, detail, created_at) VALUES (?, 'Received', ?, ?)",
             (cursor.lastrowid, decision.reason, created_at),
         )
-    return Receipt(reference, token)
+        on_ticket_created(db, cursor.lastrowid, reference, decision.queue, asdict(labels), alert=submission.source != "sample")
+    return Receipt(reference, token, decision.queue)

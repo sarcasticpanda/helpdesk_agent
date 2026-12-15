@@ -9,6 +9,15 @@
     <div class="form-action"><button class="button primary" name="action" value="save">Save rule</button>{% if rule.id is defined %}<button class="button danger-text" name="action" value="delete" formnovalidate>Remove rule</button>{% endif %}</div>
 </form>
 {% endmacro %}
+{% macro share_form(rule, labels, queues, fields, csrf) %}
+<form class="fields" method="post" action="/staff/routing#share-rules">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="rule_id" value="{{ rule.id|default(0) }}">
+    <div class="field-grid">{% for key in fields %}<label>{{ key|capitalize }}<select name="{{ key }}"><option value="">Any</option>{% for value, label in labels[key].items() %}<option value="{{ value }}" {% if rule[key]|default('') == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endfor %}
+    <label>Share with<select name="team">{% for key, name in queues.items() %}<option value="{{ key }}" {% if rule.team|default('') == key %}selected{% endif %}>{{ name }} team</option>{% endfor %}</select></label></div>
+    <label class="checkbox"><input name="enabled" type="checkbox" {% if rule.enabled|default(true) %}checked{% endif %}>Enabled</label>
+    <div class="form-action"><button class="button primary" name="action" value="share_save">Save share rule</button>{% if rule.id is defined %}<button class="button danger-text" name="action" value="share_delete" formnovalidate>Remove</button>{% endif %}</div>
+</form>
+{% endmacro %}
 {% block title %}Routing rules · Deskline{% endblock %}
 {% block content %}
 <div class="routing-workspace">
@@ -37,6 +46,26 @@
             <section class="surface compact" id="new-rule" aria-labelledby="new-rule-heading">
                 <h2 id="new-rule-heading">Add routing rule</h2>
                 {{ rule_form({}, labels, queues, request.state.csrf) }}
+            </section>
+            <section class="surface rules-panel" id="share-rules" aria-labelledby="share-heading">
+                <div class="section-heading"><div><h2 id="share-heading">Share rules</h2><p class="muted small">Tell another team automatically. When a new ticket matches, that team can read it and gets a notification.</p></div></div>
+                {% if share_rules %}
+                <div class="rule-list">
+                    {% for rule in share_rules %}
+                    <details class="rule-entry">
+                        <summary>
+                            <span class="rule-title"><strong>{% for field in share_fields if rule[field] %}{{ labels[field][rule[field]] }}{% if not loop.last %} · {% endif %}{% endfor %}</strong><span class="muted small">{{ 'Enabled' if rule.enabled else 'Disabled' }}</span></span>
+                            <span class="tag">{{ queues[rule.team] }} team</span>
+                        </summary>
+                        {{ share_form(rule, labels, queues, share_fields, request.state.csrf) }}
+                    </details>
+                    {% endfor %}
+                </div>
+                {% else %}<div class="quiet-state"><strong>No share rules</strong><p class="muted small">Agents can still share a ticket by hand.</p></div>{% endif %}
+                <details class="nested">
+                    <summary>Add share rule</summary>
+                    {{ share_form({}, labels, queues, share_fields, request.state.csrf) }}
+                </details>
             </section>
         </div>
         <aside class="routing-side" aria-label="Routing controls and preview">

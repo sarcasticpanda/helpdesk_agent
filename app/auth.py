@@ -5,8 +5,10 @@ import secrets
 import time
 
 from .db import Database
+from .routing import QUEUES
 
 
+TEAMS = tuple(QUEUES)
 SESSION_COOKIE = "helpdesk_session"
 SESSION_SECONDS = 8 * 3600
 
@@ -19,23 +21,53 @@ def password_hash(password: str, salt: str) -> str:
     return hashlib.scrypt(password.encode("utf-8"), salt=bytes.fromhex(salt), n=16384, r=8, p=1).hex()
 
 
-def bootstrap_staff(database: Database) -> None:
+def hashed_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    return f"{salt}:{password_hash(password, salt)}"
+
+
+def verify_password(stored: str | None, password: str) -> bool:
+    salt, hashed = stored.split(":") if stored else ("00" * 16, "00" * 64)
+    return hmac.compare_digest(password_hash(password, salt), hashed) and stored is not None
+
+
+CORE_ACCOUNTS = (
+    # username, display name, role, owner, team roles
+    ("admin", "Administrator", "admin", True, {}),
+    ("agent", "Support agent", "agent", False, dict.fromkeys(TEAMS, "member")),
+)
+DEMO_ACCOUNTS = (
+    ("security_lead", "Security lead", "agent", False, {"security": "lead"}),
+    ("account_agent", "Account agent", "agent", False, {"account": "member"}),
+)
+
+
+def bootstrap_staff(database: Database, *, demo_accounts: bool = False) -> None:
+    """Create the first accounts on an empty database.
+
+    The first admin owns the installation. The demo agent works every queue.
+    Demo team accounts show team-scoped access alongside the sample tickets.
+    Passwords come from ``HELPDESK_<USERNAME>_PASSWORD`` or are generated into
+    ``staff-setup.txt``, which is reused if the database is recreated.
+    """
     with database.connect(write=True) as db:
         if db.execute("SELECT 1 FROM staff LIMIT 1").fetchone():
             return
         setup = database.path.with_name("staff-setup.txt")
+        existing = {}
         if setup.exists():
-            existing = dict(line.rstrip("\n").split(" ", 1) for line in setup.read_text(encoding="utf-8").splitlines())
-        else:
-            existing = {}
+            existing = dict(line.rstrip("\n").split(" ", 1) for line in setup.read_text(encoding="utf-8").splitlines() if " " in line)
         generated = []
-        for role in ("admin", "agent"):
-            password = os.getenv(f"HELPDESK_{role.upper()}_PASSWORD") or existing.get(role)
+        for username, name, role, owner, teams in CORE_ACCOUNTS + (DEMO_ACCOUNTS if demo_accounts else ()):
+            password = os.getenv(f"HELPDESK_{username.upper()}_PASSWORD") or existing.get(username)
             if not password:
                 password = secrets.token_urlsafe(18)
-                generated.append(f"{role} {password}\n")
-            salt = secrets.token_hex(16)
-            db.execute("INSERT INTO staff(username, password_hash, role) VALUES (?, ?, ?)", (role, f"{salt}:{password_hash(password, salt)}", role))
+                generated.append(f"{username} {password}\n")
+            user_id = db.execute(
+                "INSERT INTO staff(username, password_hash, role, display_name, is_owner) VALUES (?, ?, ?, ?, ?)",
+                (username, hashed_password(password), role, name, int(owner)),
+            ).lastrowid
+            db.executemany("INSERT INTO team_members(user_id, team, role) VALUES (?, ?, ?)", ((user_id, team, team_role) for team, team_role in teams.items()))
         if generated:
             fd = os.open(setup, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
             with os.fdopen(fd, "a", encoding="utf-8") as stream:
@@ -44,10 +76,9 @@ def bootstrap_staff(database: Database) -> None:
 
 def sign_in(database: Database, username: str, password: str) -> str | None:
     with database.connect() as db:
-        user = db.execute("SELECT * FROM staff WHERE username = ?", (username,)).fetchone()
-    salt, hashed = user["password_hash"].split(":") if user else ("00" * 16, "00" * 64)
-    valid = hmac.compare_digest(password_hash(password, salt), hashed)
-    if user is None or not valid:
+        user = db.execute("SELECT * FROM staff WHERE username = ? AND active = 1", (username,)).fetchone()
+    # Hash even for unknown users so response time does not reveal valid usernames.
+    if not verify_password(user["password_hash"] if user else None, password):
         return None
     token = secrets.token_urlsafe(32)
     now = int(time.time())
@@ -57,15 +88,25 @@ def sign_in(database: Database, username: str, password: str) -> str | None:
     return token
 
 
-def current_user(database: Database, token: str):
+def current_user(database: Database, token: str) -> dict | None:
+    """Return the signed-in staff member with their team roles, or None."""
     if not token:
         return None
     with database.connect() as db:
-        return db.execute(
-            "SELECT staff.id, username, role FROM staff JOIN sessions ON staff.id = sessions.user_id "
-            "WHERE token_hash = ? AND expires_at > ?",
+        user = db.execute(
+            "SELECT staff.id, username, role, display_name, is_owner, must_change_password FROM staff "
+            "JOIN sessions ON staff.id = sessions.user_id "
+            "WHERE token_hash = ? AND expires_at > ? AND staff.active = 1",
             (digest(token), int(time.time())),
         ).fetchone()
+        if not user:
+            return None
+        teams = dict(db.execute("SELECT team, role FROM team_members WHERE user_id = ? ORDER BY team", (user["id"],)).fetchall())
+    return {**dict(user), "name": user["display_name"] or user["username"], "teams": teams}
+
+
+def end_sessions(db, user_id: int) -> None:
+    db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
 
 
 def csrf_token(token: str) -> str:

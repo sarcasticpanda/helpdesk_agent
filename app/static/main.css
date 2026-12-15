@@ -155,8 +155,78 @@ table { border-collapse: collapse; width: 100%; text-align: left; }
 td, th { padding: .55rem .45rem; border-bottom: 1px solid var(--line); }
 th { color: var(--muted); }
 pre { padding: .75rem; border-radius: .5rem; background: var(--paper); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Staff navigation */
+.nav-account { display: flex; align-items: center; gap: .4rem; }
+.account-link { color: #f4fbf6; text-decoration: none; padding: .48rem .6rem; border-radius: .5rem; font-weight: 600; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-link:hover, .account-link[aria-current] { background: #28594f; }
+.count-badge { display: inline-grid; place-items: center; min-width: 1.35rem; height: 1.35rem; margin-inline-start: .35rem; padding: 0 .3rem; border-radius: 999px; background: #d6f28d; color: #153b31; font-size: .74rem; font-weight: 760; font-variant-numeric: tabular-nums; }
+/* Queues */
+.nav-group { margin: .7rem .75rem .25rem; color: var(--muted); font-size: .72rem; font-weight: 720; letter-spacing: .06em; text-transform: uppercase; }
+.nav-group:first-child { margin-top: .35rem; }
+.nav-empty { padding: .3rem .75rem .6rem; }
+/* Ticket sidebar */
+.shared-notice { border-inline-start: 4px solid #b48d40; background: #fffaee; border-color: #eadbb7; }
+.inline-action { margin-top: .8rem; }
+.compact .filters { margin-top: .8rem; }
+.compact .routing-values { margin-top: 0; }
+.item-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.history .item-heading + p { margin-top: .3rem; }
+.decision { margin-top: .35rem; }
+.decision-form { margin-top: .6rem; gap: .6rem; }
+.waiting { padding: .55rem .7rem; border-radius: .5rem; background: #fff2db; color: #70500c; margin-bottom: .4rem; }
+.tag.status-pending { background: #fff2db; border-color: #e9d3a1; color: #70500c; }
+.tag.status-declined { background: #ffeae4; border-color: #efc2b9; color: #852f24; }
+.tag.status-withdrawn, .muted-tag { background: #eef1ef; border-color: #d6ddd9; color: var(--muted); }
+details.nested { margin-top: .85rem; border-top: 1px solid var(--line); padding-top: .75rem; }
+details.nested summary { color: var(--action); font-weight: 650; }
+.customer-email { overflow-wrap: anywhere; color: var(--muted); }
+.mini-list { list-style: none; margin: .55rem 0 0; padding: 0; display: grid; gap: .1rem; }
+.mini-list li { display: grid; gap: .05rem; border-top: 1px solid var(--line); padding-block: .5rem; }
+.mini-list a { text-decoration: none; overflow-wrap: anywhere; }
+.mini-list a:hover span[dir] { text-decoration: underline; }
+/* People and teams */
+.section-title { margin-bottom: .8rem; }
+h3 { margin: 0; font-size: 1.02rem; letter-spacing: -.02em; }
+.team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: .8rem; }
+.team-grid > .surface { margin: 0; }
+.team-card { display: flex; flex-direction: column; gap: .5rem; scroll-margin-top: 1.5rem; }
+.team-card .section-heading { align-items: center; }
+.roster { list-style: none; margin: 0; padding: 0; }
+.roster li { display: flex; align-items: center; gap: .5rem; border-top: 1px solid var(--line); padding-block: .45rem; min-width: 0; }
+.roster li > span:first-child { overflow-wrap: anywhere; }
+.roster-remove { margin-inline-start: auto; }
+.link-button { background: none; border: 0; padding: .2rem .35rem; border-radius: .35rem; color: #852f24; font-size: .84rem; font-weight: 600; }
+.link-button:hover { background: #fff0ed; }
+.roster-add { margin-top: auto; padding-top: .4rem; }
+.roster-add .role-pick { flex: 0 1 7rem; }
+.people-list { list-style: none; margin: .6rem 0 0; padding: 0; }
+.person { border-top: 1px solid var(--line); }
+.person > details { padding-block: .7rem; }
+.person summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .9rem; font-weight: 500; }
+.person details.static summary { cursor: default; list-style: none; }
+.person details.static summary::-webkit-details-marker { display: none; }
+.person-name { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.person-tags { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; justify-content: flex-end; }
+.person.inactive .person-name strong { color: var(--muted); }
+.person .fields { margin-top: .9rem; padding: 1rem; border-radius: .7rem; background: #f6faf7; }
+.team-roles { border: 0; margin: 0; padding: 0; min-width: 0; }
+.team-roles legend { font-size: .9rem; font-weight: 630; margin-bottom: .4rem; padding: 0; }
+.owner-note { align-self: end; padding-bottom: .6rem; }
+.hint { color: var(--muted); font-size: .8rem; font-weight: 500; }
+.credential { border-inline-start: 4px solid var(--action); }
+.secret { display: inline-block; margin-top: .3rem; padding: .35rem .6rem; border-radius: .45rem; background: var(--surface); border: 1px dashed #9eb9b0; font: 650 1rem/1.4 ui-monospace, Consolas, monospace; letter-spacing: .03em; user-select: all; overflow-wrap: anywhere; }
+/* Notifications and account */
+.notification-list { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.notification-list li { display: grid; gap: .25rem; padding: .85rem 1.1rem; border-top: 1px solid var(--line); border-inline-start: 4px solid transparent; }
+.notification-list li:first-child { border-top: 0; }
+.notification-list li.unread { background: #f4faf6; border-inline-start-color: var(--action); }
+.notification-list li.unread p { font-weight: 620; }
+.notification-list p { overflow-wrap: anywhere; }
+.account-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: .9rem; align-items: start; }
+.account-grid > .surface { margin: 0; }
 @media (max-width: 760px) {
-    .intake-grid, .workspace-grid, .detail-grid, .routing-grid { grid-template-columns: minmax(0, 1fr); }
+    .intake-grid, .workspace-grid, .detail-grid, .routing-grid, .account-grid { grid-template-columns: minmax(0, 1fr); }
+    .nav-group { flex-basis: 100%; margin-inline: .4rem; }
     .intake-intro { padding: 0; }
     .report-grid { grid-template-columns: minmax(0, 1fr); }
     .queue-nav { display: flex; flex-wrap: wrap; }
@@ -168,6 +238,7 @@ pre { padding: .75rem; border-radius: .5rem; background: var(--paper); white-spa
     .intake-form textarea { height: 7.5rem; }
     .navigation { flex-wrap: wrap; padding-block: .65rem; gap: .2rem .6rem; }
     .navigation .nav-links { order: 3; width: 100%; }
+    .account-link { max-width: 9rem; }
     .ticket-row { align-items: start; }
     .row-meta { max-width: 7rem; text-align: end; }
     .filters label { flex-basis: 100%; }

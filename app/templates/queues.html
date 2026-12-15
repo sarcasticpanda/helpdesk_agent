@@ -1,18 +1,29 @@
 {% extends 'base.html' %}
 {% block title %}Queues · Deskline{% endblock %}
 {% block content %}
-<div class="page-heading"><div><h1>Queues</h1><p class="muted">Find and work support tickets.</p></div><a class="button secondary" href="/tickets/new">Open public form</a></div>
+{% set staff = request.state.staff %}
+<div class="page-heading"><div><h1>Queues</h1><p class="muted">{% if staff.role == 'admin' %}Every team’s tickets.{% else %}Tickets for {{ staff.teams|length }} team{{ 's' if staff.teams|length != 1 }} you work in.{% endif %}</p></div><a class="button secondary" href="/tickets/new">Open public form</a></div>
+{% if moved %}<p class="notice" role="status">{{ moved }} moved to a team you’re not in. It’s off your list now.</p>{% endif %}
 <div class="workspace-grid">
-    <nav class="surface queue-nav" aria-label="Ticket queues">
-        <a href="/staff/queues" {% if not active_queue %}aria-current="page"{% endif %}>All queues<span>{{ counts.values()|sum }}</span></a>
-        {% for key, name in queues.items() %}
-        <a href="/staff/queues?queue={{ key }}" {% if key == active_queue %}aria-current="page"{% endif %}>{{ name }}<span>{{ counts.get(key, 0) }}</span></a>
+    <nav class="surface queue-nav" aria-label="Ticket views and queues">
+        <p class="nav-group">My work</p>
+        {% for key, name in views.items() %}
+        {% if key != 'shared' or staff.role != 'admin' %}
+        <a href="/staff/queues?view={{ key }}" {% if key == active_view %}aria-current="page"{% endif %}>{{ name }}<span>{{ view_counts[key] }}</span></a>
+        {% endif %}
+        {% endfor %}
+        <p class="nav-group">Team queues</p>
+        <a href="/staff/queues" {% if not active_queue and not active_view %}aria-current="page"{% endif %}>{{ 'All queues' if staff.role == 'admin' else 'All my queues' }}<span>{{ counts.values()|sum }}</span></a>
+        {% for key, name in team_queues.items() %}
+        <a href="/staff/queues?queue={{ key }}" {% if key == active_queue and not active_view %}aria-current="page"{% endif %}>{{ name }}<span>{{ counts.get(key, 0) }}</span></a>
+        {% else %}
+        <p class="muted small nav-empty">You’re not in a team yet. Ask an admin to add you.</p>
         {% endfor %}
     </nav>
     <section class="surface list-panel" aria-label="Tickets">
         <form class="filters" method="get" action="/staff/queues">
-            <input type="hidden" name="queue" value="{{ active_queue }}">
-            <label>Find a ticket<input name="search" type="search" placeholder="Subject or ticket number" value="{{ search }}"></label>
+            <input type="hidden" name="queue" value="{{ active_queue }}"><input type="hidden" name="view" value="{{ active_view }}">
+            <label>Find a ticket<input name="search" type="search" placeholder="Subject, ticket number, or email" value="{{ search }}"></label>
             <label>Status<select name="status"><option value="">All statuses</option>{% for key, name in statuses.items() %}<option value="{{ key }}" {% if key == active_status %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
             <button class="button secondary">Filter</button>
         </form>
@@ -20,17 +31,25 @@
         <ul class="ticket-list">
             {% for ticket in tickets %}
             <li><a class="ticket-row" href="/staff/tickets/{{ ticket.reference }}">
-                <div><span class="reference">{{ ticket.reference }}</span><strong class="subject" dir="auto">{{ ticket.subject }}</strong><span class="muted small">{{ queues[ticket.queue] }} · {{ labels.language.get(ticket.language, 'Language uncertain') }} · {{ statuses[ticket.status] }}</span></div>
+                <div><span class="reference">{{ ticket.reference }}</span><strong class="subject" dir="auto">{{ ticket.subject }}</strong><span class="muted small">{{ queues[ticket.queue] }} · {{ labels.language.get(ticket.language, 'Language uncertain') }} · {{ statuses[ticket.status] }} · {{ ticket.assignee_name or 'Unassigned' }}</span></div>
                 <div class="row-meta"><span class="tag {{ ticket.urgency or '' }}">{{ labels.urgency.get(ticket.urgency, 'Uncertain') }}</span><span class="muted small">{{ sla_text(ticket.due_at, ticket.first_reply_at) }}</span></div>
             </a></li>
             {% endfor %}
         </ul>
         <nav class="pager" aria-label="Ticket pages">
-            {% if page_no > 1 %}<a href="?queue={{ active_queue }}&amp;status={{ active_status }}&amp;search={{ search|urlencode }}&amp;page_no={{ page_no - 1 }}">Previous</a>{% endif %}
+            {% set base = '?queue=' ~ active_queue ~ '&view=' ~ active_view ~ '&status=' ~ active_status ~ '&search=' ~ search|urlencode %}
+            {% if page_no > 1 %}<a href="{{ base }}&amp;page_no={{ page_no - 1 }}">Previous</a>{% endif %}
             <span>Page {{ page_no }}</span>
-            {% if has_next %}<a href="?queue={{ active_queue }}&amp;status={{ active_status }}&amp;search={{ search|urlencode }}&amp;page_no={{ page_no + 1 }}">Next</a>{% endif %}
+            {% if has_next %}<a href="{{ base }}&amp;page_no={{ page_no + 1 }}">Next</a>{% endif %}
         </nav>
-        {% else %}<div class="empty-state"><h2>No tickets found</h2><p>Choose another queue or clear your filters.</p></div>{% endif %}
+        {% else %}
+        <div class="empty-state">
+            {% if active_view == 'mine' %}<h2>Nothing assigned to you</h2><p>Take a ticket from one of your team queues.</p>
+            {% elif active_view == 'approvals' %}<h2>No approvals waiting</h2><p>Requests from other teams will appear here.</p>
+            {% elif active_view == 'shared' %}<h2>Nothing shared with your teams</h2><p>Tickets other teams share with you appear here.</p>
+            {% else %}<h2>No tickets found</h2><p>Choose another queue or clear your filters.</p>{% endif %}
+        </div>
+        {% endif %}
     </section>
 </div>
 {% endblock %}

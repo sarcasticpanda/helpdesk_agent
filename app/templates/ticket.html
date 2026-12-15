@@ -1,21 +1,27 @@
 {% extends 'base.html' %}
 {% block title %}{{ ticket.reference }} · Deskline{% endblock %}
 {% block content %}
-<a class="back-link" href="/staff/queues?queue={{ ticket.queue }}">Back to {{ queues[ticket.queue] }}</a>
+{% set staff = request.state.staff %}
+{% set can_work = access == 'work' %}
+<a class="back-link" href="/staff/queues{{ '?queue=' ~ ticket.queue if can_work else '?view=shared' }}">Back to {{ queues[ticket.queue] if can_work else 'shared tickets' }}</a>
 <div class="page-heading"><div><p class="reference">{{ ticket.reference }}</p><h1 dir="auto">{{ ticket.subject }}</h1><p class="muted">{{ ticket.email }} · {{ timestamp(ticket.created_at) }}</p></div><div class="headline-tags"><span class="tag {{ ticket.urgency or '' }}">{{ labels.urgency.get(ticket.urgency, 'Uncertain') }}</span><span class="tag">{{ statuses[ticket.status] }}</span></div></div>
 {% include '_error.html' %}
+{% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
 {% if thread_link %}<p class="notice" role="status">New private link created. <a href="{{ thread_link }}">Open and copy the customer link</a>.</p>{% endif %}
+{% if not can_work %}<p class="notice shared-notice" role="note">This ticket belongs to the {{ queues[ticket.queue] }} team and is shared with you. You can read it, add internal notes, and decide approvals for your team.</p>{% endif %}
 <div class="detail-grid">
     <div class="detail-thread">
         <h2>Conversation</h2>
         {% include '_messages.html' %}
+        {% if can_work %}
         <form class="surface fields" method="post" action="/staff/tickets/{{ ticket.reference }}/reply">
             <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
             <input type="hidden" name="action_id" value="{{ action_id }}">
             <label>Customer reply<textarea name="body" rows="6" maxlength="6000" dir="auto">{{ composer }}</textarea></label>
             <div class="form-action"><button class="button primary">Send reply</button><button class="button secondary" formaction="/staff/tickets/{{ ticket.reference }}/draft">Generate draft</button></div>
         </form>
-        <details class="surface details-panel">
+        {% endif %}
+        <details class="surface details-panel" {% if not can_work %}open{% endif %}>
             <summary>Add internal note</summary>
             <form class="fields" method="post" action="/staff/tickets/{{ ticket.reference }}/reply">
                 <input type="hidden" name="csrf" value="{{ request.state.csrf }}"><input type="hidden" name="action_id" value="{{ action_id }}-note"><input type="hidden" name="visibility" value="internal">
@@ -30,22 +36,112 @@
             <p class="sla">{{ sla_text(ticket.due_at, ticket.first_reply_at) }}</p>
             <p class="muted small">Due {{ timestamp(ticket.due_at) }}</p>
         </section>
+
+        <section class="surface compact" aria-labelledby="owner-heading">
+            <h2 id="owner-heading">Ownership</h2>
+            <dl class="routing-values">
+                <div><dt>Team</dt><dd>{{ queues[ticket.queue] }}</dd></div>
+                <div><dt>Assignee</dt><dd>{{ assignee or 'Unassigned' }}</dd></div>
+            </dl>
+            {% if assign_others %}
+            <form class="filters" method="post" action="/staff/tickets/{{ ticket.reference }}/assign">
+                <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                <label>Assign to<select name="assignee"><option value="">Unassigned</option>{% for person in roster %}<option value="{{ person.id }}" {% if person.id == ticket.assignee_id %}selected{% endif %}>{{ person.name }}{% if person.role == 'lead' %} (lead){% endif %}</option>{% endfor %}</select></label>
+                <button class="button secondary">Assign</button>
+            </form>
+            {% elif can_work and not ticket.assignee_id and ticket.queue in staff.teams %}
+            <form method="post" action="/staff/tickets/{{ ticket.reference }}/assign" class="inline-action"><input type="hidden" name="csrf" value="{{ request.state.csrf }}"><button class="button secondary" name="assignee" value="me">Take this ticket</button></form>
+            {% elif ticket.assignee_id == staff.id %}
+            <form method="post" action="/staff/tickets/{{ ticket.reference }}/assign" class="inline-action"><input type="hidden" name="csrf" value="{{ request.state.csrf }}"><button class="button secondary" name="assignee" value="">Release to team</button></form>
+            {% endif %}
+        </section>
+
+        <section class="surface compact" aria-labelledby="approval-heading">
+            <h2 id="approval-heading">Approvals</h2>
+            {% if waiting_on %}<p class="small waiting">Resolving is paused until {% for team in waiting_on %}{{ queues[team] }}{% if not loop.last %} and {% endif %}{% endfor %} decide{{ 's' if waiting_on|length == 1 }}.</p>{% endif %}
+            {% if approvals %}
+            <ul class="history">
+                {% for item in approvals %}
+                <li>
+                    <div class="item-heading"><strong>{{ queues[item.team] }} team</strong><span class="tag status-{{ item.status }}">{{ approval_statuses[item.status] }}</span></div>
+                    <p dir="auto">{{ item.request }}</p>
+                    <span class="muted small">Asked by {{ item.requester }} · {{ timestamp(item.created_at) }}</span>
+                    {% if item.decider and item.status != 'pending' %}<p class="small decision">{{ approval_statuses[item.status] }} by {{ item.decider }}{% if item.decision_note %}: <span dir="auto">{{ item.decision_note }}</span>{% endif %}</p>{% endif %}
+                    {% if item.can_decide %}
+                    <form class="fields decision-form" method="post" action="/staff/tickets/{{ ticket.reference }}/approvals/{{ item.id }}">
+                        <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                        <label>Note<input name="note" maxlength="400" placeholder="Required when declining"></label>
+                        <div class="form-action"><button class="button primary" name="decision" value="approved">Approve</button><button class="button danger-text" name="decision" value="declined">Decline</button></div>
+                    </form>
+                    {% elif item.status == 'pending' and (item.requested_by == staff.id or staff.role == 'admin') %}
+                    <form method="post" action="/staff/tickets/{{ ticket.reference }}/approvals/{{ item.id }}" class="inline-action"><input type="hidden" name="csrf" value="{{ request.state.csrf }}"><button class="button danger-text" name="decision" value="withdraw">Withdraw request</button></form>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% elif not can_work %}<p class="muted small">No approvals requested.</p>{% endif %}
+            {% if can_work %}
+            <details class="nested">
+                <summary>Ask another team to approve</summary>
+                <form class="fields" method="post" action="/staff/tickets/{{ ticket.reference }}/approvals">
+                    <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                    <label>Team<select name="team">{% for key, name in approval_targets.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></label>
+                    <label>What should they confirm?<textarea name="request" rows="2" maxlength="400" required placeholder="For example: the customer’s identity was re-verified before access was restored."></textarea></label>
+                    <button class="button secondary">Request approval</button>
+                </form>
+            </details>
+            {% endif %}
+        </section>
+
+        {% if can_work %}
         <section class="surface compact">
             <h2>Ticket settings</h2>
             <form class="fields" method="post" action="/staff/tickets/{{ ticket.reference }}/settings">
                 <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
                 <div class="field-grid">
                     <label>Queue<select name="queue">{% for key, name in queues.items() %}<option value="{{ key }}" {% if key == ticket.queue %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
-                    <label>Status<select name="status">{% for key, name in statuses.items() %}<option value="{{ key }}" {% if key == ticket.status %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+                    <label>Status<select name="status">{% for key, name in statuses.items() %}<option value="{{ key }}" {% if key == ticket.status %}selected{% endif %}{% if key == 'resolved' and waiting_on and ticket.status != 'resolved' %} disabled{% endif %}>{{ name }}{% if key == 'resolved' and waiting_on and ticket.status != 'resolved' %} (approval pending){% endif %}</option>{% endfor %}</select></label>
                     {% for field in ('language', 'script', 'category', 'urgency') %}
                     <label>{{ field|capitalize }}<select name="{{ field }}">{% if field != 'script' %}<option value="">Uncertain</option>{% endif %}{% for key, name in labels[field].items() %}<option value="{{ key }}" {% if key == ticket[field] %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
                     {% endfor %}
                 </div>
-                <label>Correct initial queue<select name="review_queue"><option value="">Use new queue when rerouting</option><option value="handoff">Operational handoff only</option>{% for key, name in queues.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></label>
-                <label>Reason for reroute or review<input name="reason" maxlength="400"></label>
+                <label>Correct initial queue<select name="review_queue"><option value="">Use new queue when transferring</option><option value="handoff">Initial route was right (operational transfer)</option>{% for key, name in queues.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></label>
+                <label>Reason for transfer or review<input name="reason" maxlength="400"></label>
+                <p class="muted small">Transferring notifies the receiving team. Your team keeps read access unless it is Triage.</p>
                 <button class="button primary">Save settings</button>
             </form>
         </section>
+        {% endif %}
+
+        <section class="surface compact" aria-labelledby="shared-heading">
+            <h2 id="shared-heading">Shared with</h2>
+            {% if shares %}
+            <ul class="history">{% for share in shares %}<li><strong>{{ queues[share.team] }} team</strong><p dir="auto">{{ share.reason }}</p><span class="muted small">{{ share.added_by or 'Share rule' }} · {{ timestamp(share.created_at) }}</span></li>{% endfor %}</ul>
+            {% else %}<p class="muted small">Only the {{ queues[ticket.queue] }} team can see this ticket.</p>{% endif %}
+            {% if can_work and share_targets %}
+            <details class="nested">
+                <summary>Share with another team</summary>
+                <form class="fields" method="post" action="/staff/tickets/{{ ticket.reference }}/share">
+                    <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                    <label>Team<select name="team">{% for key, name in share_targets.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></label>
+                    <label>Why do they need to know?<input name="reason" maxlength="400" required></label>
+                    <p class="muted small">They get a notification and can read the whole ticket, including internal notes.</p>
+                    <button class="button secondary">Share ticket</button>
+                </form>
+            </details>
+            {% endif %}
+        </section>
+
+        <section class="surface compact" aria-labelledby="customer-heading">
+            <h2 id="customer-heading">Customer</h2>
+            <p class="small customer-email">{{ ticket.email }}</p>
+            {% if customer_tickets %}
+            <ul class="mini-list">{% for other in customer_tickets %}<li><a href="/staff/tickets/{{ other.reference }}"><span class="reference">{{ other.reference }}</span> <span dir="auto">{{ other.subject }}</span></a><span class="muted small">{{ queues[other.queue] }} · {{ statuses[other.status] }}</span></li>{% endfor %}</ul>
+            {% endif %}
+            {% if hidden_tickets %}<p class="muted small">{{ hidden_tickets }} more ticket{{ 's' if hidden_tickets != 1 }} from this address belong{{ 's' if hidden_tickets == 1 }} to teams you’re not in.</p>{% endif %}
+            {% if not customer_tickets and not hidden_tickets %}<p class="muted small">No other tickets from this address.</p>{% endif %}
+        </section>
+
         <details class="surface details-panel">
             <summary>Initial routing and confidence</summary>
             <p>{{ queues[ticket.initial_queue] }} · {{ ticket.routing_reason }}</p>
@@ -58,10 +154,12 @@
             <summary>Ticket history</summary>
             <ul class="history">{% for entry in history %}<li><strong>{{ entry.event }}</strong><p>{{ entry.detail }}</p><span class="muted small">{{ entry.username or 'System' }} · {{ timestamp(entry.created_at) }}</span></li>{% endfor %}</ul>
         </details>
+        {% if can_work %}
         <form method="post" action="/staff/tickets/{{ ticket.reference }}/private-link">
             <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
             <button class="button secondary">Replace customer link</button>
         </form>
+        {% endif %}
     </aside>
 </div>
 {% endblock %}

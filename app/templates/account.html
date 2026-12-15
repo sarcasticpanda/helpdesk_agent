@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+{% block title %}Account · Deskline{% endblock %}
+{% block content %}
+{% set staff = request.state.staff %}
+<div class="narrow">
+    <div class="page-heading"><div><h1>{{ staff.name }}</h1><p class="muted">{{ staff.username }} · {{ 'Owner' if staff.is_owner else ('Admin' if staff.role == 'admin' else 'Agent') }}</p></div></div>
+    {% if staff.must_change_password %}<p class="notice" role="alert">You signed in with a temporary password. Choose a new password to continue.</p>{% endif %}
+    {% if saved %}<p class="notice" role="status">Password changed. Your other sessions were signed out.</p>{% endif %}
+    {% include '_error.html' %}
+    <div class="account-grid">
+        <section class="surface compact" aria-labelledby="teams-heading">
+            <h2 id="teams-heading">Your teams</h2>
+            {% if staff.teams %}
+            <ul class="roster">{% for team, role in staff.teams.items() %}<li><span>{{ queues[team] }}</span>{% if role == 'lead' %}<span class="tag">Lead</span>{% endif %}</li>{% endfor %}</ul>
+            {% else %}<p class="muted small">{{ 'Admins can open every ticket without joining a team.' if staff.role == 'admin' else 'You are not in a team yet. Ask an admin to add you.' }}</p>{% endif %}
+        </section>
+        <section class="surface compact" aria-labelledby="password-heading">
+            <h2 id="password-heading">Change password</h2>
+            <form class="fields" method="post" action="/staff/account">
+                <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                <label>Current password<input name="current" type="password" autocomplete="current-password" maxlength="1024" required></label>
+                <label>New password<input name="new" type="password" autocomplete="new-password" minlength="{{ min_password }}" maxlength="1024" required><span class="hint">At least {{ min_password }} characters</span></label>
+                <label>Confirm new password<input name="confirm" type="password" autocomplete="new-password" minlength="{{ min_password }}" maxlength="1024" required></label>
+                <div><button class="button primary">Change password</button></div>
+            </form>
+        </section>
+    </div>
+</div>
+{% endblock %}
