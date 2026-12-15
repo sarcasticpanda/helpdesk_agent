@@ -22,7 +22,9 @@ def people_page(request: Request, *, error=None, saved=None, issued=None, status
     with database(request).connect() as db:
         people = directory(db)
         rosters = {team: team_roster(db, team) for team in TEAMS}
-    candidates = {team: [person for person in people if person["active"] and team not in person["teams"]] for team in TEAMS}
+    # Agents first: admins already see every ticket, so they rarely need a team.
+    candidates = {team: sorted((person for person in people if person["active"] and team not in person["teams"]),
+                               key=lambda person: (person["role"] == "admin", person["name"].lower())) for team in TEAMS}
     return page(request, "people.html", status=422 if error else status, people=people, rosters=rosters, roles=ROLES,
                 candidates=candidates, error=error, saved=saved, issued=issued,
                 manages={team for team, role in staff["teams"].items() if role == "lead"} if staff["role"] != "admin" else set(TEAMS))

@@ -198,12 +198,20 @@ h3 { margin: 0; font-size: 1.02rem; letter-spacing: -.02em; }
 .link-button { background: none; border: 0; padding: .2rem .35rem; border-radius: .35rem; color: #852f24; font-size: .84rem; font-weight: 600; }
 .link-button:hover { background: #fff0ed; }
 .roster-add { margin-top: auto; padding-top: .4rem; }
-.roster-add .role-pick { flex: 0 1 7rem; }
+.roster-add .pick-person { flex: 1 1 100%; }
+.roster-add .role-pick { flex: 1 1 6rem; }
 .people-list { list-style: none; margin: .6rem 0 0; padding: 0; }
 .person { border-top: 1px solid var(--line); }
 .person > details { padding-block: .7rem; }
 .person summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .9rem; font-weight: 500; }
 .person details.static summary { cursor: default; list-style: none; }
+.person summary::-webkit-details-marker { display: none; }
+.person summary { list-style: none; }
+.edit-hint { color: var(--action); font-size: .84rem; font-weight: 650; padding: .15rem .45rem; border-radius: .4rem; }
+.edit-hint::after { content: '›'; display: inline-block; margin-inline-start: .3rem; transition: transform 160ms ease; }
+.person details[open] .edit-hint::after { transform: rotate(90deg); }
+.person details.editable summary:hover .edit-hint { background: var(--mint); }
+.history-panel .history li:first-child { border-top: 0; }
 .person details.static summary::-webkit-details-marker { display: none; }
 .person-name { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .person-tags { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; justify-content: flex-end; }

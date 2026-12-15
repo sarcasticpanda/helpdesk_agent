@@ -29,6 +29,10 @@
                 <div><button class="button secondary">Save note</button></div>
             </form>
         </details>
+        <details class="surface details-panel history-panel" open>
+            <summary>Ticket history</summary>
+            <ul class="history">{% for entry in history %}<li><strong>{{ entry.event }}</strong><p dir="auto">{{ entry.detail }}</p><span class="muted small">{{ entry.username or 'System' }} · {{ timestamp(entry.created_at) }}</span></li>{% endfor %}</ul>
+        </details>
     </div>
     <aside class="detail-tools" aria-label="Ticket controls">
         <section class="surface compact">
@@ -116,7 +120,7 @@
         <section class="surface compact" aria-labelledby="shared-heading">
             <h2 id="shared-heading">Shared with</h2>
             {% if shares %}
-            <ul class="history">{% for share in shares %}<li><strong>{{ queues[share.team] }} team</strong><p dir="auto">{{ share.reason }}</p><span class="muted small">{{ share.added_by or 'Share rule' }} · {{ timestamp(share.created_at) }}</span></li>{% endfor %}</ul>
+            <ul class="history">{% for share in shares %}<li><strong>{{ queues[share.team] }} team</strong><p dir="auto">{{ share.reason if share.added_by else 'Matched an automatic share rule' }}</p><span class="muted small">{{ share.added_by ~ ' · ' if share.added_by }}{{ timestamp(share.created_at) }}</span></li>{% endfor %}</ul>
             {% else %}<p class="muted small">Only the {{ queues[ticket.queue] }} team can see this ticket.</p>{% endif %}
             {% if can_work and share_targets %}
             <details class="nested">
@@ -149,10 +153,6 @@
             <dl class="routing-values">
                 {% for field in ('language', 'category', 'urgency') %}<div><dt>{{ field|capitalize }}</dt><dd>{{ labels[field].get(prediction[field], 'Uncertain') }} · {{ '%.0f'|format(prediction[field + '_confidence'] * 100) }}%</dd></div>{% endfor %}
             </dl>
-        </details>
-        <details class="surface details-panel">
-            <summary>Ticket history</summary>
-            <ul class="history">{% for entry in history %}<li><strong>{{ entry.event }}</strong><p>{{ entry.detail }}</p><span class="muted small">{{ entry.username or 'System' }} · {{ timestamp(entry.created_at) }}</span></li>{% endfor %}</ul>
         </details>
         {% if can_work %}
         <form method="post" action="/staff/tickets/{{ ticket.reference }}/private-link">

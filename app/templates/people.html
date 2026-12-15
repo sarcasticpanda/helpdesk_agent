@@ -58,7 +58,7 @@
             {% if candidates[key] %}
             <form class="filters roster-add" method="post" action="/staff/teams/{{ key }}">
                 <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
-                <label>Add person<select name="user_id">{% for person in candidates[key] %}<option value="{{ person.id }}">{{ person.name }}</option>{% endfor %}</select></label>
+                <label class="pick-person">Add to team<select name="user_id">{% for person in candidates[key] %}<option value="{{ person.id }}">{{ person.name }}</option>{% endfor %}</select></label>
                 {% if is_admin %}<label class="role-pick">Role<select name="role">{% for role, label in team_roles.items() %}<option value="{{ role }}" {% if role == 'member' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="role" value="member">{% endif %}
                 <button class="button secondary">Add</button>
             </form>
@@ -75,13 +75,14 @@
         {% for person in people %}
         {% set editable = is_admin and (person.role == 'agent' or staff.is_owner) %}
         <li class="person{% if not person.active %} inactive{% endif %}">
-            <details {% if not editable %}class="static"{% endif %}>
+            <details class="{{ 'editable' if editable else 'static' }}">
                 <summary {% if not editable %}tabindex="-1"{% endif %}>
                     <span class="person-name"><strong>{{ person.name }}</strong><span class="muted small">{{ person.username }}</span></span>
                     <span class="person-tags">
                         {% if person.is_owner %}<span class="tag">Owner</span>{% elif person.role == 'admin' %}<span class="tag">Admin</span>{% endif %}
                         {% if not person.active %}<span class="tag muted-tag">Inactive</span>{% endif %}
-                        <span class="muted small">{% for team, role in person.teams.items() %}{{ queues[team] }}{% if role == 'lead' %} lead{% endif %}{% if not loop.last %}, {% endif %}{% else %}{{ 'All tickets' if person.role == 'admin' else 'No team' }}{% endfor %}</span>
+                        <span class="muted small person-teams">{% for team, role in person.teams.items() %}{{ queues[team] }}{% if role == 'lead' %} lead{% endif %}{% if not loop.last %}, {% endif %}{% else %}{{ 'All tickets' if person.role == 'admin' else 'No team' }}{% endfor %}</span>
+                        {% if editable %}<span class="edit-hint" aria-hidden="true">Edit</span>{% endif %}
                     </span>
                 </summary>
                 {% if editable %}

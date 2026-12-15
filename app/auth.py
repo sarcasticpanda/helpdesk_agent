@@ -11,6 +11,7 @@ from .routing import QUEUES
 TEAMS = tuple(QUEUES)
 SESSION_COOKIE = "helpdesk_session"
 SESSION_SECONDS = 8 * 3600
+SCRYPT_COST = 16384  # Tests lower this in tests/conftest.py. Changing it invalidates stored hashes.
 
 
 def digest(value: str) -> str:
@@ -18,7 +19,7 @@ def digest(value: str) -> str:
 
 
 def password_hash(password: str, salt: str) -> str:
-    return hashlib.scrypt(password.encode("utf-8"), salt=bytes.fromhex(salt), n=16384, r=8, p=1).hex()
+    return hashlib.scrypt(password.encode("utf-8"), salt=bytes.fromhex(salt), n=SCRYPT_COST, r=8, p=1).hex()
 
 
 def hashed_password(password: str) -> str:

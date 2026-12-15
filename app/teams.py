@@ -207,9 +207,15 @@ def transfer(db, staff: dict, ticket, new_queue: str, reason: str) -> None:
     if previous != "triage":
         db.execute(
             "INSERT OR IGNORE INTO ticket_shares(ticket_id, team, added_by, reason, created_at) VALUES (?, ?, ?, ?, ?)",
-            (ticket["id"], previous, staff["id"], "Previous owner", utc_now().isoformat()),
+            (ticket["id"], previous, staff["id"], f"Owned the ticket before it moved to {QUEUES[new_queue]}", utc_now().isoformat()),
         )
     db.execute("DELETE FROM ticket_shares WHERE ticket_id = ? AND team = ?", (ticket["id"], new_queue))
+    # The owning team can't decide its own approval, so a request to the new owner would block resolving forever.
+    if db.execute(
+        "UPDATE approvals SET status = 'withdrawn', decided_by = ?, decided_at = ? WHERE ticket_id = ? AND team = ? AND status = 'pending'",
+        (staff["id"], utc_now().isoformat(), ticket["id"], new_queue),
+    ).rowcount:
+        audit(db, ticket["id"], staff["id"], "Approval withdrawn", f"The {team_name(new_queue)} now owns the ticket.")
     if ticket["assignee_id"] and not is_member(db, ticket["assignee_id"], new_queue):
         db.execute("UPDATE tickets SET assignee_id = NULL WHERE id = ?", (ticket["id"],))
         audit(db, ticket["id"], staff["id"], "Unassigned", f"The previous assignee is not in the {team_name(new_queue)}.")
