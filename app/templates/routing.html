@@ -6,23 +6,59 @@
     <div class="field-grid">{% for key, options in labels.items() %}<label>{{ key|capitalize }}<select name="{{ key }}"><option value="">Any</option>{% for value, label in options.items() %}<option value="{{ value }}" {% if rule[key]|default('') == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endfor %}</div>
     <label>Destination queue<select name="queue">{% for key, name in queues.items() %}<option value="{{ key }}" {% if rule.queue|default('') == key %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
     <label class="checkbox"><input name="enabled" type="checkbox" {% if rule.enabled|default(true) %}checked{% endif %}>Enabled</label>
-    <div class="form-action"><button class="button primary" name="action" value="save">Save rule</button>{% if rule.id is defined %}<button class="button secondary" name="action" value="delete" formnovalidate>Remove rule</button>{% endif %}</div>
+    <div class="form-action"><button class="button primary" name="action" value="save">Save rule</button>{% if rule.id is defined %}<button class="button danger-text" name="action" value="delete" formnovalidate>Remove rule</button>{% endif %}</div>
 </form>
 {% endmacro %}
 {% block title %}Routing rules · Deskline{% endblock %}
 {% block content %}
-<div class="narrow">
-    <div class="page-heading"><div><h1>Routing rules</h1><p class="muted">Rules apply to new tickets in ascending priority order.</p></div><span class="tag">Revision {{ settings_row.revision }}</span></div>
+<div class="routing-workspace">
+    <div class="page-heading"><div><h1>Routing rules</h1><p class="muted">Set which queue handles each kind of ticket.</p></div><a class="button primary" href="#new-rule">Add rule</a></div>
+    {% if saved %}<p class="notice" role="status">{{ saved }}</p>{% endif %}
     {% include '_error.html' %}
-    <section class="surface compact">
-        <h2>Triage confidence</h2><p class="muted">A ticket goes to Triage when one of its required predictions falls below this value. Explicit security incidents go to Security first.</p>
-        <form class="filters" method="post" action="/staff/routing">
-            <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
-            <label>Threshold<input type="number" name="threshold" min="0" max="1" step="0.01" value="{{ settings_row.threshold }}" required></label>
-            <button class="button secondary" name="action" value="threshold">Save threshold</button>
-        </form>
-    </section>
-    {% for rule in rules %}<details class="surface details-panel"><summary>{{ rule.name }} · Priority {{ rule.priority }} · {{ 'Enabled' if rule.enabled else 'Disabled' }}</summary>{{ rule_form(rule, labels, queues, request.state.csrf) }}</details>{% endfor %}
-    <details class="surface details-panel" open><summary>Add routing rule</summary>{{ rule_form({}, labels, queues, request.state.csrf) }}</details>
+    <div class="routing-grid">
+        <div class="routing-primary">
+            <section class="surface rules-panel" aria-labelledby="rule-list-heading">
+                <div class="section-heading"><div><h2 id="rule-list-heading">Queue rules</h2><p class="muted small">Lowest priority number runs first.</p></div><span class="muted small">Revision {{ settings_row.revision }}</span></div>
+                {% if rules %}
+                <div class="rule-list">
+                    {% for rule in rules %}
+                    <details class="rule-entry">
+                        <summary>
+                            <span class="rule-title"><strong>{{ rule.name }}</strong><span class="muted small">Priority {{ rule.priority }} · {{ 'Enabled' if rule.enabled else 'Disabled' }}</span></span>
+                            <span class="tag">{{ queues[rule.queue] }}</span>
+                        </summary>
+                        <p class="muted small rule-matches">{% for field, options in labels.items() if rule[field] %}{{ options[rule[field]] }}{% if not loop.last %} · {% endif %}{% else %}Matches all confidently classified tickets{% endfor %}</p>
+                        {{ rule_form(rule, labels, queues, request.state.csrf) }}
+                    </details>
+                    {% endfor %}
+                </div>
+                {% else %}<div class="quiet-state"><strong>Category defaults are active</strong><p class="muted small">Add a rule to change the destination for a language, category, or urgency.</p></div>{% endif %}
+            </section>
+            <section class="surface compact" id="new-rule" aria-labelledby="new-rule-heading">
+                <h2 id="new-rule-heading">Add routing rule</h2>
+                {{ rule_form({}, labels, queues, request.state.csrf) }}
+            </section>
+        </div>
+        <aside class="routing-side" aria-label="Routing controls and preview">
+            <section class="surface compact">
+                <h2>Triage confidence</h2><p class="muted small">A prediction below this threshold sends the ticket to Triage. Explicit security incidents go straight to Security.</p>
+                <form class="fields" method="post" action="/staff/routing">
+                    <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                    <label>Confidence threshold<input type="number" name="threshold" min="0" max="1" step="0.01" value="{{ settings_row.threshold }}" required></label>
+                    <button class="button secondary" name="action" value="threshold">Save threshold</button>
+                </form>
+            </section>
+            <section class="surface compact" id="preview" aria-labelledby="preview-heading">
+                <h2 id="preview-heading">Preview routing</h2>
+                <form class="fields" method="post" action="/staff/routing#preview">
+                    <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                    <label>Example subject<input name="subject" maxlength="160" value="{{ subject }}" required></label>
+                    <label>Example message<textarea name="body" rows="4" maxlength="6000" required>{{ body }}</textarea></label>
+                    <button class="button secondary" name="action" value="preview">Preview destination</button>
+                </form>
+                {% if preview %}<div class="preview-result" role="status"><strong>{{ queues[preview.queue] }}</strong><p>{{ preview.reason }}</p><p class="small muted">{{ labels.language.get(preview.effective.language, 'Language uncertain') }} · {{ labels.category.get(preview.effective.category, 'Category uncertain') }} · {{ labels.urgency.get(preview.effective.urgency, 'Urgency uncertain') }}</p></div>{% endif %}
+            </section>
+        </aside>
+    </div>
 </div>
 {% endblock %}

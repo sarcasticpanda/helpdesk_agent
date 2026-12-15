@@ -2,17 +2,24 @@
 {% block title %}{{ ticket.reference }} · Deskline{% endblock %}
 {% block content %}
 <div class="narrow">
+    {% include '_language_picker.html' %}
     <div class="page-heading">
-        <div><p class="reference">{{ ticket.reference }}</p><h1>{{ ticket.subject }}</h1></div>
-        <span class="tag">{{ statuses[ticket.status] }}</span>
+        <div><p class="reference"><span class="visually-hidden">{{ customer_copy.reference }}</span> {{ ticket.reference }}</p><h1 dir="auto">{{ ticket.subject }}</h1></div>
+        <span class="tag">{{ customer_copy.get(ticket.status, statuses[ticket.status]) }}</span>
     </div>
-    <p class="muted">Save this private link to follow your ticket and read replies.</p>
-    {% include '_error.html' %}
-    {% include '_messages.html' %}
+    <div class="receipt-bar">
+        <p>{{ customer_copy.private }}</p>
+        <button class="button secondary" type="button" data-copy-link data-copied="{{ customer_copy.copied }}" data-fallback="{{ customer_copy.copy_fallback }}" hidden>{{ customer_copy['copy'] }}</button>
+        <span class="small muted" role="status" data-copy-status></span>
+    </div>
+    {% if customer_error %}<p class="notice error" role="alert">{{ customer_error }}</p>{% endif %}
+    <section aria-labelledby="conversation-title"><h2 id="conversation-title" class="conversation-title">{{ customer_copy.conversation }}</h2>{% include '_messages.html' %}</section>
     <form class="surface fields" method="post" action="/customer/{{ token }}">
         <input type="hidden" name="action_id" value="{{ action_id }}">
-        <label>Add a message<textarea name="body" rows="4" maxlength="6000" required></textarea></label>
-        <div><button class="button primary">Send message</button></div>
+        <input type="hidden" name="ui_language" value="{{ customer_language }}">
+        <label>{{ customer_copy.followup }}<textarea name="body" rows="4" maxlength="6000" dir="auto" required>{{ body }}</textarea></label>
+        <div><button class="button primary">{{ customer_copy.send }}</button></div>
     </form>
 </div>
+<script src="/static/customer.js" defer></script>
 {% endblock %}

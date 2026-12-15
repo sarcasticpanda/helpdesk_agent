@@ -13,11 +13,12 @@ from starlette.concurrency import run_in_threadpool
 
 from .auth import SESSION_COOKIE, SESSION_SECONDS, bootstrap_staff, csrf_token, current_user, digest, rate_allowed, sign_in
 from .classification import Classifier
+from .customer_copy import customer_context
 from .db import Database
 from .drafts import DraftError, generate_draft
 from .intake import create_ticket, validated_submission
 from .reports import summarize
-from .routing import CATEGORIES, LANGUAGES, MATCH_FIELDS, QUEUES, SCRIPTS, URGENCIES
+from .routing import CATEGORIES, LANGUAGES, MATCH_FIELDS, QUEUES, SCRIPTS, URGENCIES, select_route
 from .settings import ROOT, Settings
 from .sla import sla_text
 from .tickets import STATUSES, append_message, audit, thread, updated_deadline
@@ -132,42 +133,46 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     @app.get("/tickets/new", response_class=HTMLResponse)
-    def new_ticket(request: Request):
-        return page(request, "intake.html", fields={})
+    def new_ticket(request: Request, lang: str = "en"):
+        return page(request, "intake.html", fields={}, **customer_context(lang))
 
     @app.post("/tickets")
     async def submit_ticket(request: Request):
         may_post(request, "intake", 12, 600)
         form = await request.form(max_files=0, max_fields=5)
         fields = {key: str(form.get(key, "")) for key in ("email", "subject", "body")}
+        language = str(form.get("ui_language", "en"))
         try:
             submission = validated_submission(**fields)
         except ValueError as exc:
-            return page(request, "intake.html", status=422, fields=fields, error=str(exc))
+            return page(request, "intake.html", status=422, fields=fields, **customer_context(language, str(exc)))
         receipt = await run_in_threadpool(create_ticket, database, app.state.classifier, submission)
-        return RedirectResponse(f"/customer/{receipt.token}", 303)
+        language = customer_context(language)["customer_language"]
+        return RedirectResponse(f"/customer/{receipt.token}?lang={language}", 303)
 
-    def customer_page(request, token, *, error=None):
+    def customer_page(request, token, language, *, error=None, body=""):
         ticket = get_customer_ticket(token)
         with database.connect() as db:
             messages = thread(db, ticket["id"], public_only=True)
         return page(request, "customer.html", status=422 if error else 200, ticket=ticket, messages=messages, token=token,
-                    action_id=secrets.token_urlsafe(18), error=error)
+                    action_id=secrets.token_urlsafe(18), body=body, **customer_context(language, error))
 
     @app.get("/customer/{token}")
-    def customer_ticket(request: Request, token: str):
-        return customer_page(request, token)
+    def customer_ticket(request: Request, token: str, lang: str = "en"):
+        return customer_page(request, token, lang)
 
     @app.post("/customer/{token}")
     async def customer_message(request: Request, token: str):
         may_post(request, "customer-reply", 20, 600)
         ticket = get_customer_ticket(token)
         form = await request.form(max_files=0, max_fields=4)
+        language = customer_context(str(form.get("ui_language", "en")))["customer_language"]
+        body = str(form.get("body", ""))
         try:
-            append_message(database, ticket["id"], user_id=None, body=str(form.get("body", "")), internal=False, action_id=str(form.get("action_id", "")))
+            append_message(database, ticket["id"], user_id=None, body=body, internal=False, action_id=str(form.get("action_id", "")))
         except ValueError as exc:
-            return customer_page(request, token, error=str(exc))
-        return RedirectResponse(f"/customer/{token}", 303)
+            return customer_page(request, token, language, error=str(exc), body=body)
+        return RedirectResponse(f"/customer/{token}?lang={language}", 303)
 
     @app.get("/staff/sign-in")
     def signin_page(request: Request):
@@ -373,21 +378,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             result = summarize(db, start, end)
         return page(request, "reports.html", result=result, start=start, end=end)
 
-    def routing_page(request, *, error=None):
+    def routing_page(request, *, error=None, saved=None, preview=None, subject="", body=""):
         with database.connect() as db:
             settings_row = db.execute("SELECT * FROM routing_settings WHERE id = 1").fetchone()
             rules = db.execute("SELECT * FROM routing_rules ORDER BY priority, id").fetchall()
-        return page(request, "routing.html", status=422 if error else 200, rules=rules, settings_row=settings_row, error=error)
+        return page(request, "routing.html", status=422 if error else 200, rules=rules, settings_row=settings_row, error=error,
+                    saved=saved, preview=preview, subject=subject, body=body)
 
     @app.get("/staff/routing")
-    def routing_settings(request: Request):
+    def routing_settings(request: Request, saved: str = ""):
         require_staff(request, admin=True)
-        return routing_page(request)
+        messages = {"threshold": "Confidence threshold saved.", "save": "Routing rule saved.", "delete": "Routing rule removed."}
+        return routing_page(request, saved=messages.get(saved))
 
     @app.post("/staff/routing")
     async def edit_routing(request: Request):
         staff, form = await staff_form(request, admin=True)
         action = str(form.get("action", ""))
+        if action == "preview":
+            subject, body = str(form.get("subject", "")).strip(), str(form.get("body", ""))
+            if not 1 <= len(subject) <= 160 or not body.strip() or len(body) > 6000:
+                return routing_page(request, error="Enter a subject and message to preview.", subject=subject, body=body)
+            prediction = await run_in_threadpool(app.state.classifier.predict, subject, body)
+            with database.connect() as db:
+                threshold = db.execute("SELECT threshold FROM routing_settings WHERE id = 1").fetchone()[0]
+                active_rules = [dict(rule) for rule in db.execute("SELECT * FROM routing_rules WHERE enabled = 1 ORDER BY priority, id")]
+            preview = select_route(prediction, subject, body, active_rules, threshold)
+            return routing_page(request, preview=preview, subject=subject, body=body)
         try:
             with database.connect(write=True) as db:
                 if action == "threshold":
@@ -422,7 +439,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 audit(db, None, staff["id"], "Routing settings updated", detail)
         except ValueError as exc:
             return routing_page(request, error=str(exc))
-        return RedirectResponse("/staff/routing", 303)
+        return RedirectResponse(f"/staff/routing?saved={action}", 303)
 
     return app
 

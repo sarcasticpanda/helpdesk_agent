@@ -1,0 +1,5 @@
+<nav class="language-picker" aria-label="{{ customer_copy.display_language }}">
+    {% for locale, name in language_options.items() %}
+    <a href="?lang={{ locale }}" lang="{{ locale }}" {% if locale == customer_language %}aria-current="page"{% endif %}>{{ name }}</a>
+    {% endfor %}
+</nav>

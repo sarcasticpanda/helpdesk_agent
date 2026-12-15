@@ -1,17 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="{{ customer_language|default('en') }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Request and manage support in English, Hindi, and Bangla.">
     <title>{% block title %}Deskline Helpdesk{% endblock %}</title>
     <link rel="stylesheet" href="/static/main.css">
+    <link rel="icon" href="/static/favicon.png" type="image/png">
 </head>
 <body>
-    <a class="skip" href="#main">Skip to content</a>
+    <a class="skip" href="#main">{{ customer_copy.skip if customer_copy is defined else 'Skip to content' }}</a>
     <header class="masthead">
         <nav class="shell navigation" aria-label="Main navigation">
-            <a class="brand" href="{{ '/staff/queues' if request.state.staff else '/' }}"><span class="brand-mark" aria-hidden="true">D</span>Deskline</a>
-            {% if request.state.staff %}
+            <a class="brand" href="{{ '/?lang=' + customer_language if customer_copy is defined else ('/staff/queues' if request.state.staff else '/') }}"><span class="brand-mark" aria-hidden="true">D</span>Deskline</a>
+            {% if request.state.staff and customer_copy is not defined %}
             <div class="nav-links">
                 <a href="/staff/queues" {% if request.url.path.startswith('/staff/queues') or request.url.path.startswith('/staff/tickets') %}aria-current="page"{% endif %}>Queues</a>
                 <a href="/staff/import" {% if request.url.path == '/staff/import' %}aria-current="page"{% endif %}>Import</a>
@@ -23,7 +25,7 @@
                 <button class="nav-button">Sign out</button>
             </form>
             {% else %}
-            <a class="nav-button" href="/staff/sign-in">Staff sign-in</a>
+            <a class="nav-button" href="{{ '/staff/queues' if request.state.staff else '/staff/sign-in' }}">{{ customer_copy.staff if customer_copy is defined else 'Staff sign-in' }}</a>
             {% endif %}
         </nav>
     </header>
