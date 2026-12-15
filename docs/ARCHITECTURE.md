@@ -8,12 +8,18 @@ Use one Python FastAPI application with server-rendered Jinja templates and a SQ
 | --- | --- | --- |
 | Submit ticket | Public | Enter a contact email, subject, and message. Receive a ticket number and a private thread link |
 | Customer thread | Holder of the ticket’s private link | Read customer-visible messages and add a follow-up |
-| Staff sign-in | Agent or admin account | Start an authenticated session |
-| Queues | Agent or admin | Filter by queue and status. See ticket number, subject, language, urgency, status, and SLA state |
-| Ticket detail | Agent or admin | Read thread and history, add internal notes, correct classifications or queue, generate and edit a draft, send, and change status |
-| JSON import | Agent or admin | Upload a JSON batch and get a ticket number and private link for each accepted row, with row errors for rejected rows |
-| Reports | Agent or admin | Filter by intake dates and view volumes, routing review coverage and accuracy, and first response times |
-| Routing settings | Admin | Preview and save ordered rules, thresholds, and default queues. New tickets use the saved rules |
+| Staff sign-in | Active agent or admin account | Start an authenticated session. A temporary password opens only the Account page until it is changed |
+| Queues | Agent or admin | Filter the person's team queues by status, or use the Assigned to me, Unassigned, Shared with my teams, and Needs my approval views. See ticket number, subject, language, urgency, status, assignee, and SLA state. Admins see every queue |
+| Ticket detail | Work access: admins and the owning team | Read thread and history, add internal notes, correct classifications, transfer, assign, share, request approvals, generate and edit a draft, send, and change status |
+| Ticket detail, shared | Collaborate access: teams the ticket is shared with or asked to approve | Read the whole ticket, add internal notes, and approve or decline their team's requests |
+| Notifications | Agent or admin | Read transfers, assignments, shares, approval requests and decisions, urgent arrivals, and customer follow-ups |
+| People and teams | Agent or admin | Read the directory and team rosters. Admins add and edit people and reset passwords. Leads add and remove members of their team |
+| Account | Agent or admin | See their teams and change their password |
+| JSON import | Agent or admin | Upload a JSON batch and get a ticket number and private link for each accepted row routed to one of the person's teams, with row errors for rejected rows |
+| Reports | Agent or admin | Filter by intake dates and view volumes, routing review coverage and accuracy, and first response times. Totals cover all teams |
+| Routing settings | Admin | Preview and save ordered routing rules and the Triage threshold, and edit share rules. New tickets use the saved rules |
+
+A person with no access to a ticket gets *not found*. [Teams, people, and cross-team work](TEAMS_AND_ACCESS.md) has the full permission matrix.
 
 ## Context DFD
 
@@ -23,22 +29,22 @@ This shows the data entering and leaving the helpdesk. Each labelled arrow repre
 flowchart LR
     C[Customer] -->|Ticket submission or follow-up| H((0. Helpdesk))
     H -->|Ticket number, private link and public replies| C
-    A[Agent] -->|Sign-in, JSON import, edits, notes, corrections and replies| H
-    H -->|Queues, ticket details, saved changes and reports| A
-    M[Admin] -->|Sign-in and routing settings| H
-    H -->|Saved rules and reports| M
+    A[Agent or team lead] -->|Sign-in, JSON import, ticket work, shares, approval decisions and team member changes| H
+    H -->|Queues, ticket details, notifications and reports| A
+    M[Admin] -->|Sign-in, ticket work, people and team changes, routing and share rules| H
+    H -->|Temporary passwords, saved rules, notifications and reports| M
     H -->|Language, script and customer-visible conversation| L[Draft model]
     L -->|Suggested reply| H
 ```
 
 ## Level 1 DFD
 
-The application uses one database. The stores below group tables by responsibility.
+The application uses one database. The stores below group tables by responsibility. Shares, approvals, and notifications are written in the same transaction as the action that causes them.
 
 ```mermaid
 flowchart LR
     C[Customer]
-    A[Agent]
+    A[Agent or team lead]
     M[Admin]
     L[Draft model]
     P1((1. Receive ticket))
@@ -46,48 +52,74 @@ flowchart LR
     P3((3. Work ticket))
     P4((4. Manage rules and reports))
     P5((5. Authenticate staff))
+    P6((6. Manage people and teams))
+    P7((7. Notify staff))
     D1[(D1 Tickets and messages)]
-    D2[(D2 Queues and routing rules)]
+    D2[(D2 Routing and share rules)]
     D3[(D3 Corrections and audit)]
-    D4[(D4 Users and sessions)]
+    D4[(D4 Staff, teams and sessions)]
+    D5[(D5 Shares and approvals)]
+    D6[(D6 Notifications)]
     C -->|Web submission| P1
     A -->|JSON import and session| P1
-    P5 -->|Verified agent access| P1
+    P5 -->|Verified staff and teams| P1
     P1 -->|Accepted text and source| P2
     D2 -->|Active rules and thresholds| P2
     P2 -->|Initial category, urgency, confidence and queue| P1
+    D2 -->|Enabled share rules| P1
     P1 -->|Ticket, receipt and first message| D1
     P1 -->|Initial routing decision| D3
+    P1 -->|Rule shares| D5
+    P1 -->|Urgent and shared ticket events| P7
     P1 -->|Ticket number and private link| C
     P1 -->|Import receipts and row errors| A
     C -->|Thread access and follow-up| P3
     P3 -->|Public messages| C
-    A -->|Session, edits and reply actions| P3
-    A -->|Credentials| P5
-    M -->|Credentials| P5
+    A -->|Session, edits, replies, assignments, transfers, shares and decisions| P3
+    M -->|Session and ticket actions| P3
+    A -->|Credentials and password change| P5
+    M -->|Credentials and password change| P5
     P5 -->|Sessions| A
     P5 -->|Sessions| M
-    D4 -->|Users and session records| P5
-    P5 -->|New or expired sessions| D4
-    P5 -->|Verified role| P3
+    D4 -->|Staff, team roles and session records| P5
+    P5 -->|Sessions and new passwords| D4
+    P5 -->|Verified role and teams| P3
     P5 -->|Verified role| P4
-    D1 -->|Queue and conversation data| P3
-    D2 -->|Available queues for rerouting| P3
+    P5 -->|Verified role and teams| P6
+    D1 -->|Queue, assignee and conversation data| P3
+    D5 -->|Shares and pending approvals| P3
+    D4 -->|Owning team roster| P3
     D3 -->|Ticket history| P3
     P3 -->|Ticket details and action results| A
+    P3 -->|Ticket details and action results| M
     P3 -->|Public conversation and target language| L
     L -->|Draft reply| P3
-    P3 -->|Status, messages and notes| D1
+    P3 -->|Status, queue, assignee, messages and notes| D1
+    P3 -->|Shares and approval decisions| D5
     P3 -->|Corrections and audit events| D3
-    M -->|Session and rule changes| P4
+    P3 -->|Transfer, assignment, share, approval and follow-up events| P7
+    M -->|Session, routing and share rule changes| P4
     A -->|Session and report filters| P4
-    D2 -->|Queues and current rules| P4
-    P4 -->|Saved rule revision| D2
+    D2 -->|Current rules| P4
+    P4 -->|Saved rules and revision| D2
     P4 -->|Routing-settings audit event| D3
     D1 -->|Ticket volumes and response timestamps| P4
     D3 -->|Reviewed initial routes| P4
     P4 -->|Reports| A
     P4 -->|Rules and reports| M
+    M -->|New people, roles, teams, resets and deactivation| P6
+    A -->|Lead changes to team members| P6
+    D4 -->|Directory and team rosters| P6
+    P6 -->|Staff, memberships and ended sessions| D4
+    P6 -->|Cleared assignments| D1
+    P6 -->|People audit events| D3
+    P6 -->|Directory and rosters| A
+    P6 -->|Directory and one-time passwords| M
+    D4 -->|Active team members| P7
+    P7 -->|New notifications and read marks| D6
+    D6 -->|Notifications and unread count| P7
+    P7 -->|Notification list and unread count| A
+    P7 -->|Notification list and unread count| M
 ```
 
 ## Routing flow
@@ -100,18 +132,20 @@ flowchart TD
     S -->|No| F{Any required prediction unavailable or below threshold?}
     F -->|Yes| TRI[Send to Triage with a reason]
     F -->|No| R[Apply the first matching active rule or category default]
-    SEC --> W[Save ticket, message and routing decision in one transaction]
+    SEC --> W[Save ticket, message, routing decision and share rule matches in one transaction]
     TRI --> W
     R --> W
     W --> N[Return ticket number and thread link]
-    W --> A[Show ticket in agent queue]
+    W --> A[Show ticket in the team queue and to shared teams]
+    W --> U[Notify the team if Urgent and the shared teams]
 ```
 
 - Language values are `en`, `hi`, and `bn`. Script values are `latin`, `devanagari`, `bengali`, and `mixed`. Weak evidence can produce an uncertain result for Triage. Identify romanised text by language evidence in the words, since all three languages can use Latin characters.
 - Urgency levels are Normal, High, and Urgent. The initial confidence gate is `0.45`, selected from the synthetic validation sweep. These scores are estimates, and admins can adjust the threshold. See the [measured routing coverage](ACCURACY.md).
 - Use a tested high-priority escalation for explicit compromise and ransomware reports. Cover native and romanised wording, reported or suspected compromise, and adjacent benign messages such as routine password resets or training questions. Keep the original predictions for evaluation and record the effective category and urgency applied by routing.
 - Admin rules match any specified combination of language, script, category, and urgency. Evaluate them in priority order after the escalation and confidence checks. The category defaults are Billing → Billing, Technical → Technical, Security incident → Security, Account → Account, and Other → General. Store the rule revision and route reason at intake.
-- Agents can confirm or correct the original routing decision, with the original queue retained. An operational handoff after correct routing is a separate event. A correction saves the ticket update, feedback, and audit event together.
+- Agents can confirm or correct the original routing decision, with the original queue retained. An operational transfer after correct routing is a separate event. A correction saves the ticket update, feedback, and audit event together.
+- Share rules run once at intake on the effective labels. Sample loading applies them without creating notifications.
 
 ## Ticket lifecycle and SLA
 
@@ -126,38 +160,101 @@ stateDiagram-v2
     Resolved --> InProgress: Agent reopens or customer follows up
 ```
 
-Proposed first-response targets are four clock hours for Normal, one clock hour for High, and 15 minutes for Urgent. Store timestamps in UTC. Compute the deadline from `created_at` and the effective urgency. An urgency correction before the first reply recalculates the deadline from the original intake time. The first public agent reply freezes the measured response time and SLA outcome. Follow-ups and reopening preserve that first-response record. Drafts and internal notes leave it untouched. Show remaining time, overdue time, or the recorded SLA result.
+Proposed first-response targets are four clock hours for Normal, one clock hour for High, and 15 minutes for Urgent. Store timestamps in UTC. Compute the deadline from `created_at` and the effective urgency. An urgency correction before the first reply recalculates the deadline from the original intake time. The first public agent reply freezes the measured response time and SLA outcome. Follow-ups and reopening preserve that first-response record. Drafts and internal notes leave it untouched. Show remaining time, overdue time, or the recorded SLA result. A ticket with a pending cross-team approval can't move to Resolved.
 
 ## Entity relationship diagram
 
 ```mermaid
 erDiagram
-    USER ||--o{ SESSION : owns
-    USER |o--o{ MESSAGE : writes
-    USER ||--o{ ROUTING_REVIEW : records
-    USER |o--o{ AUDIT_EVENT : performs
+    STAFF ||--o{ SESSION : owns
+    STAFF ||--o{ TEAM_MEMBER : belongs_to
+    STAFF |o--o{ MESSAGE : writes
+    STAFF ||--o{ ROUTING_REVIEW : records
+    STAFF |o--o{ AUDIT_EVENT : performs
+    STAFF |o--o{ TICKET : assigned
+    STAFF ||--o{ APPROVAL : requests
+    STAFF ||--o{ NOTIFICATION : receives
+    QUEUE ||--o{ TEAM_MEMBER : staffed_by
     QUEUE ||--o{ TICKET : currently_holds
     QUEUE ||--o{ TICKET : initially_received
     QUEUE ||--o{ ROUTING_RULE : targets
+    QUEUE ||--o{ SHARE_RULE : shares_with
+    QUEUE ||--o{ TICKET_SHARE : reads
+    QUEUE ||--o{ APPROVAL : is_asked
     ROUTING_RULE |o--o{ TICKET : matched_at_intake
     TICKET ||--|{ MESSAGE : contains
     TICKET ||--o{ ROUTING_REVIEW : has
     TICKET |o--o{ AUDIT_EVENT : concerns
+    TICKET ||--o{ TICKET_SHARE : shared_through
+    TICKET ||--o{ APPROVAL : needs
+    TICKET |o--o{ NOTIFICATION : about
 ```
+
+Each queue and its team share one of six fixed keys defined in `app/labels.py`. `QUEUE` is a logical entity with no table of its own, and other tables store the key.
 
 | Record | Key data |
 | --- | --- |
-| `tickets` | Unique reference, source, optional unique import message ID, subject, contact email, digest of customer access token, original predictions, effective labels, initial and current queue, routing rule/revision and reason, status, SLA deadline, intake and first reply timestamps |
+| `tickets` | Unique reference, source, optional unique import message ID, subject, contact email, digest of customer access token, original predictions, effective labels, initial and current queue, routing revision and reason, status, optional assignee, SLA deadline, intake and first reply timestamps |
 | `messages` | Ticket, author and role, visibility, body, timestamp. Support customer posts, public staff replies, and internal notes |
-| `queues` and `routing_rules` | Stable queue keys, named match criteria, priority, active flag, target queue, and rule revision |
+| `routing_rules` | Name, match criteria, priority, enabled flag, and target queue |
+| `routing_settings` | Triage confidence threshold and current rule revision |
 | `routing_reviews` | Ticket, reviewer, judged correct queue for initial intake, reason, timestamp. Use the latest qualifying review per ticket for accuracy |
-| `audit_events` | Actor or system, ticket if applicable, event type, previous and new values, reason, timestamp |
-| `users` and `sessions` | Unique login, password hash, staff role, session digest and expiry |
-| `routing_settings` | Validated thresholds and category defaults under the current revision |
+| `audit_events` | Actor or system, ticket if applicable, event, detail with previous and new values or the reason, timestamp. Also records people, team, and settings changes |
+| `staff` and `sessions` | Unique login, display name, password hash, role, owner, active, and must-change-password flags, session digest and expiry |
+| `team_members` | Person, team key, and `lead` or `member` role |
+| `ticket_shares` | Ticket, team with read access, who shared it or empty for a share rule, reason, timestamp |
+| `share_rules` | Optional language, category, and urgency conditions, team to share with, enabled flag |
+| `approvals` | Ticket, asked team, requester, request text, status, decider, decision note, timestamps |
+| `notifications` | Recipient, optional ticket, body, created and read timestamps |
 
 ## Intake contract and customer delivery
 
 - Both intake channels call the same ticket creation routine. Validate UTF-8 text, require a nonempty subject and body, and enforce size limits. A JSON batch has the shape `{"messages": [{"message_id": "mail-001", "from": "customer@example.com", "subject": "Cannot sign in", "body": "My account is locked."}]}`. An import retry with the same message ID returns the existing ticket number for identical data and a conflict for changed data. Each accepted row commits independently.
 - A private thread link uses a random token independent of the reference. Store its digest, avoid logging the token, and render only public messages on customer routes. For repeat imports return the existing receipt number and indicate that the private link was issued on creation. Allow staff to issue a fresh link when needed and audit the action.
 - Drafts use the corrected language and script when available. Give the model customer-visible messages only, without staff notes or customer email metadata. A timeout or invalid result appears as a clear error and leaves the reply composer editable. Draft generation never sends a message. A successful send writes the agent-edited text as a public message and updates SLA data in the same transaction.
-- Use server-side role checks, hashed passwords, expiring cookie sessions, CSRF protection on session-backed writes, escaped plain-text message rendering, and rate limits for public writes. The installation defaults to a local listener and the app exposes health and model-readiness status. Model endpoints live in a settings file, with credentials read from the environment.
+- Use server-side role and team checks, hashed passwords, expiring cookie sessions, CSRF protection on session-backed writes, escaped plain-text message rendering, and rate limits for public writes. The installation defaults to a local listener and the app exposes health and model-readiness status. Model endpoints live in a settings file, with credentials read from the environment.
+
+## Rules the database enforces
+
+The application checks every rule first and shows a readable message. Migration `003_invariants.sql` repeats the critical rules as SQLite triggers and indexes, so a missed check, a script, or a race can't store a state that breaks them. A violation aborts the transaction, and the request ends with a logged server error instead of bad data.
+
+| Rule | Enforced by |
+| --- | --- |
+| A ticket can't be resolved while an approval is pending | `tickets_resolve_needs_no_pending_approval` |
+| An assignee is an active member of the team that owns the ticket | `tickets_assignee_in_owning_team` |
+| Approvals go to another team, never Triage, on an unresolved ticket | `approvals_target_another_team` |
+| At most one pending approval per ticket and team | `approvals_one_pending` unique index |
+| An approval is decided once, and never by its requester | `approvals_decided_once`, `approvals_second_person` |
+| There is one owner, who stays an active admin | `staff_single_owner` unique index, `staff_owner_stays_active_admin` |
+| Only active staff join teams | `team_members_active_only` |
+
+Migrations run in order at startup. Each one runs in its own write transaction and reads `user_version` again after taking the lock, so several processes starting at once apply each migration exactly once.
+
+## Errors, logging, and health
+
+- Domain code raises `Invalid` for something the person can fix, `Forbidden` when they may see a record but not act on it, and `NotFound` when they may not know it exists. Routes catch only `Invalid` and show it on the form. Anything else is a bug, which is logged with its traceback and shown as a plain 500 page.
+- Malformed path ids return the 404 page. Malformed query values and oversized requests return HTML error pages, never raw JSON. Customer pages show errors in the customer's chosen language.
+- Every request logs one line with a request id, which is also returned in the `X-Request-ID` header, plus the method, path, status, duration, and staff username. Query strings and customer link tokens are never logged.
+- `/health` reports the database schema version, whether the classifier is loaded, the configured draft model, and whether the sample dataset is present.
+
+## Code layout
+
+Route modules parse requests, check access, and render pages. Domain modules hold the rules and take an open write connection, so an action and its audit and notification rows commit together.
+
+| Path | Responsibility |
+| --- | --- |
+| `app/main.py` | App factory, startup migrations and seeding, request logging, security headers, the temporary-password gate, and error pages |
+| `app/web.py` | Shared request helpers: page rendering with the unread count, staff and CSRF checks, reloading the acting person inside a transaction, safe form readers, and rate limits |
+| `app/routes/public.py` | Public form, customer thread, and health |
+| `app/routes/account.py` | Sign-in, sign-out, and the Account page |
+| `app/routes/tickets.py` | Queues and the ticket page: replies, drafts, settings and transfers, assignment, sharing, and approvals |
+| `app/routes/admin.py` | JSON import, reports, routing rules, and share rules |
+| `app/routes/people.py` | People and teams, and notifications |
+| `app/teams.py` | Ticket access, assignment, transfer, sharing and share rules, approvals, notifications, and customer history |
+| `app/people.py` | Accounts, team membership, owner and admin safeguards, and password changes |
+| `app/auth.py` | Password hashing, sessions, seeded accounts, and rate limit counters |
+| `app/intake.py`, `app/classification.py`, `app/routing.py` | Ticket creation, predictions, routing decisions, and saved routing rules |
+| `app/tickets.py`, `app/sla.py`, `app/drafts.py`, `app/reports.py` | Conversations and ticket settings, SLA deadlines, model drafts, and report figures |
+| `app/labels.py`, `app/audit.py`, `app/text.py` | The fixed queue, team, and label vocabulary, history entries, and input text cleaning |
+| `app/db.py`, `migrations/` | Connections, transactions, and numbered migrations tracked with SQLite `user_version` |
+| `app/errors.py` | `Invalid`, `NotFound`, and `Forbidden`, shown as a form error, a 404 page, and a 403 page |

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.0 — development build
+
+- Added six teams that match the queues, with leads and members, and a People and teams page where admins add people and leads manage their team's members.
+- Added an owner account, one-time temporary passwords for new and reset accounts that must be changed before other work, an Account page, and deactivation that ends sessions and unassigns tickets.
+- Limited queues and tickets to the teams a person works in, with Assigned to me, Unassigned, Shared with my teams, and Needs my approval views. Customer history and import results list only tickets the person can open.
+- Added ticket assignment, and transfers with a required reason that keep the previous team's read access.
+- Added ticket sharing with other teams and admin share rules. The default rule shares security incidents with the Account team.
+- Added cross-team approvals. A pending approval pauses resolving until the asked team decides.
+- Added in-app notifications for urgent tickets, transfers, assignments, shares, approvals, and customer follow-ups.
+- Added numbered database migrations that upgrade an existing database on start, and the `security_lead` and `account_agent` sample accounts.
+- Added database triggers that refuse resolving with a pending approval, assignees outside the owning team, approvals decided twice or by their requester, and changes that would demote the owner.
+- Added request logging with request ids, a logged error page for unexpected failures, HTML error pages for malformed and oversized requests, and the schema version in `/health`.
+- Fixed 27 defects found by a multi-agent QA sweep and confirmed by independent verification, including withdrawn approvals that kept access, notifications about tickets a person could no longer open, a race between parallel migrations, and crashes on oversized ids.
+
 ## 0.1.0 — development build
 
 - Added a responsive public support form, private customer threads, and staff ticket queues.

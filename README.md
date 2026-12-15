@@ -1,6 +1,6 @@
 # Deskline multilingual helpdesk
 
-Deskline is a self-hosted helpdesk for English, Hindi, and Bangla, including Hinglish and Banglish. It accepts web and JSON tickets, routes them to staff queues, and supports editable replies, internal notes, status changes, SLA tracking, and routing reports. This is the `0.1.0` development build for the Cehpoint assessment.
+Deskline is a self-hosted helpdesk for English, Hindi, and Bangla, including Hinglish and Banglish. It accepts web and JSON tickets, routes them to team queues, and supports editable replies, internal notes, status changes, SLA tracking, routing reports, and cross-team sharing and approvals. This is the `0.2.0` development build for the Cehpoint assessment.
 
 ## What we are building
 
@@ -28,7 +28,7 @@ Install [Docker Compose](https://docs.docker.com/compose/install/) and start its
 docker compose up -d --build --wait
 ```
 
-Open `http://127.0.0.1:8000` in a browser. The first start applies the database schema, creates the `admin` and `agent` users, and loads 600 labelled sample tickets. The database uses a persistent Docker volume. Retrieve the generated staff credentials locally:
+Open `http://127.0.0.1:8000` in a browser. The first start applies the database migrations, loads 600 labelled sample tickets, and creates four staff accounts. The database uses a persistent Docker volume. Retrieve the generated staff credentials locally:
 
 ```sh
 docker compose exec helpdesk cat /runtime/staff-setup.txt
@@ -43,6 +43,17 @@ uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-lo
 ```
 
 For this installation, staff credentials are generated in `runtime/staff-setup.txt` and the database is `runtime/helpdesk.db`. Both files stay local. The server can be stopped with `Ctrl+C`.
+
+### Staff accounts
+
+Each line of the setup file holds a username and its password.
+
+| Username | Use it to |
+| --- | --- |
+| `admin` | Manage people, teams, and rules, and work every ticket. This is the owner account |
+| `agent` | Work tickets in all six team queues |
+| `security_lead` | Lead the Security team |
+| `account_agent` | Work as a member of the Account team |
 
 ## Enable model drafts
 
@@ -64,10 +75,10 @@ Set `HELPDESK_MODEL_ENDPOINT=http://ollama:11434/v1/chat/completions` in a local
 ## Use the helpdesk
 
 1. Open **Request support** and submit a fresh ticket. Keep its private thread link for the customer view.
-2. Use **Staff sign-in** and open **Queues**. Search for the ticket number. A reported hacked account or ransomware case should appear as Urgent in Security.
-3. Open the ticket. Change the queue with a reason to report a routing correction. Use **Operational handoff only** when the initial queue was correct and the case simply needs another team.
+2. Use **Staff sign-in** as `agent`, who works in every team, and open **Queues**. Search for the ticket number. A reported hacked account or ransomware case should appear as Urgent in Security.
+3. Open the ticket. Change the queue with a reason to transfer it and report a routing correction. Under **Correct initial queue**, choose **Initial route was right (operational transfer)** when the initial queue was correct and the case simply needs another team.
 4. Generate a draft, edit the reply, then send it. Open the private thread link to see the exact customer-visible reply. Use **Add internal note** for staff-only messages.
-5. Use **Reports** to check routing reviews and response times. Sign in as `admin` to edit rules or the Triage confidence threshold.
+5. Use **Reports** to check routing reviews and response times. Sign in as `admin` and open **Routing** to edit routing rules, share rules, or the Triage confidence threshold.
 
 Use **Import** to upload or paste a batch of up to 100 UTF-8 messages. An identical retry of a previously imported `message_id` returns the same ticket number.
 
@@ -84,10 +95,24 @@ Use **Import** to upload or paste a batch of up to 100 UTF-8 messages. An identi
 }
 ```
 
+## Teams walkthrough
+
+Each queue belongs to a team, and staff open only their teams' tickets. Use a second browser or a private window so two accounts can stay signed in.
+
+1. Submit a fresh ticket on the **Request support** form with any subject and the message `mera account hack ho gaya, please help`.
+2. Sign in as `security_lead`. The ticket is Urgent in the Security queue and in **Notifications**. Open it, choose **Security lead** under **Assign to**, and select **Assign**.
+3. Sign in as `account_agent` in the other window. The ticket appears under **Shared with my teams**, because the default share rule shares security incidents with the Account team. The Account team can read it and add internal notes.
+4. As `security_lead`, open **Ask another team to approve**, choose Account, describe what to confirm, and select **Request approval**. The Resolved status is now disabled.
+5. As `account_agent`, open the ticket from **Needs my approval** and select **Approve**. Declining requires a note.
+6. As `security_lead`, set the status to Resolved in **Ticket settings** and save.
+7. Sign in as `admin`, open **People**, and use **Add person** to create an account in a team. Its temporary password is shown once, and the person chooses a new one when they first sign in.
+
+[Teams, people, and cross-team work](docs/TEAMS_AND_ACCESS.md) has the full access rules.
+
 ## Configure, verify, and troubleshoot
 
-- Set `HELPDESK_SEED_SAMPLES=0` before the first start for an empty installation. Keep the sample data for assessment review.
-- Set `HELPDESK_ADMIN_PASSWORD` and `HELPDESK_AGENT_PASSWORD` before the first start to supply your own credentials. Generated credentials are written only to the setup file. An existing database keeps its current accounts.
+- Set `HELPDESK_SEED_SAMPLES=0` before the first start for an empty installation with only the `admin` and `agent` accounts. Keep the sample data for assessment review.
+- Set `HELPDESK_<USERNAME>_PASSWORD` before the first start to supply your own password for an account, for example `HELPDESK_ADMIN_PASSWORD` or `HELPDESK_SECURITY_LEAD_PASSWORD`. Generated credentials are written only to the setup file. An existing database keeps its current accounts.
 - The local install binds to loopback. A shared pilot needs an HTTPS endpoint and `HELPDESK_SECURE_COOKIES=1`. Set it in the native Python environment or Compose `.env` file.
 - `http://127.0.0.1:8000/health` checks app and database startup. If drafting fails, check the model endpoint, model name, and model pull. The ticket editor still accepts manual replies.
 - Run `docker compose logs helpdesk` when Compose fails to start. If port 8000 is occupied, set `HELPDESK_PORT=8876` in a local `.env` file and open `http://127.0.0.1:8876`. For native Python, change the `--port` argument.
@@ -98,8 +123,9 @@ Use `docker compose down` to stop and uninstall the Compose containers while ret
 ## Design and evaluation
 
 1. [Requirements and reviewer checks](docs/REQUIREMENTS.md) records what Cehpoint asked for, the grading rubric, and the portal schedule.
-2. [Architecture and diagrams](docs/ARCHITECTURE.md) covers the customer and staff screens, data flows, database model, and routing rules.
-3. [Dataset and evaluation](docs/DATA_AND_EVALUATION.md) covers the 600 labelled tickets, accuracy calculations, and reply review.
-4. [Platform and model decisions](docs/PLATFORM_AND_MODELS.md) covers deployment, misspellings, code-switching, and the future speech pilot.
-5. [Measured accuracy](docs/ACCURACY.md) reports full-sample and held-out results.
-6. [Five-day implementation checklist](docs/superpowers/plans/2026-12-15-helpdesk.md) tracks build and release work.
+2. [Architecture and diagrams](docs/ARCHITECTURE.md) covers the customer and staff screens, data flows, database model, routing rules, and code layout.
+3. [Teams, people, and cross-team work](docs/TEAMS_AND_ACCESS.md) covers roles, ticket access, transfers, sharing, approvals, and notifications.
+4. [Dataset and evaluation](docs/DATA_AND_EVALUATION.md) covers the 600 labelled tickets, accuracy calculations, and reply review.
+5. [Platform and model decisions](docs/PLATFORM_AND_MODELS.md) covers deployment, misspellings, code-switching, and the future speech pilot.
+6. [Measured accuracy](docs/ACCURACY.md) reports full-sample and held-out results.
+7. [Five-day implementation checklist](docs/superpowers/plans/2026-12-15-helpdesk.md) tracks build and release work.
