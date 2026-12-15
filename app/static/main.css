@@ -135,6 +135,8 @@ pre { padding: .75rem; border-radius: .5rem; background: var(--paper); white-spa
 }
 @media (max-width: 530px) {
     .main { padding-top: 1.8rem; }
+    .intake-grid { gap: 1rem; }
+    .intake-form textarea { height: 7.5rem; }
     .navigation { flex-wrap: wrap; padding-block: .65rem; gap: .2rem .6rem; }
     .navigation .nav-links { order: 3; width: 100%; }
     .ticket-row { align-items: start; }

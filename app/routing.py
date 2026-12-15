@@ -26,16 +26,18 @@ URGENCIES = {"normal": "Normal", "high": "High", "urgent": "Urgent"}
 DEFAULT_QUEUES = {"billing": "billing", "technical": "technical", "security": "security", "account": "account", "other": "general"}
 MATCH_FIELDS = ("language", "script", "category", "urgency")
 
+ACCOUNT_TERM = r"(?:accounts?|acounts?|accnt|acct|login\s+id)"
+COMPROMISE_TERM = r"(?:hack(?:ed|d)?|compromis(?:ed|e))"
 INCIDENT = re.compile(
-    r"\b(?:hacked\s+(?:my\s+|our\s+)?accounts?|accounts?[^.!?\n]{0,30}\b(?:hack(?:ed)?|compromis(?:ed|e))\b|"
-    r"(?:hack(?:ed)?|compromis(?:ed|e))[^.!?\n]{0,25}\baccounts?|ransom\s*ware)\b|"
+    rf"\b(?:{ACCOUNT_TERM}[^.!?\n]{{0,30}}\b{COMPROMISE_TERM}|"
+    rf"{COMPROMISE_TERM}[^.!?\n]{{0,25}}\b{ACCOUNT_TERM}|ransom\s*ware)\b|"
     r"(?:खाता|खाते|अकाउंट|एकाउंट).{0,25}(?:हैक|कब्ज़ा)|र[ैे]नसमवेयर|"
     r"(?:অ্যাকাউন্ট|একাউন্ট).{0,25}(?:হ্যাক|দখল)|র‍?্যান্?সমওয়্যা?র",
     re.IGNORECASE,
 )
 EDUCATIONAL = re.compile(
-    r"\b(?:what is|how to prevent|training (?:session|exercise)|practice example|our simulation|"
-    r"account (?:was |is )?not hacked|no ransomware)\b|(?:क्या है|की ट्रेनिंग|की जानकारी|কীভাবে ঠেকাব|কী জিনিস|প্রশিক্ষণ)",
+    rf"\b(?:what is|how to prevent|training (?:session|exercise)|awareness training|practice example|our simulation|"
+    rf"{ACCOUNT_TERM} (?:was |is )?not {COMPROMISE_TERM}|no ransomware)\b|(?:क्या है|की ट्रेनिंग|की जानकारी|কীভাবে ঠেকাব|কী জিনিস|প্রশিক্ষণ)",
     re.IGNORECASE,
 )
 

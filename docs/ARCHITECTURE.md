@@ -108,7 +108,7 @@ flowchart TD
 ```
 
 - Language values are `en`, `hi`, and `bn`. Script values are `latin`, `devanagari`, `bengali`, and `mixed`. Weak evidence can produce an uncertain result for Triage. Identify romanised text by language evidence in the words, since all three languages can use Latin characters.
-- Proposed urgency levels are Normal, High, and Urgent. Treat the classifier confidence as an estimate and tune the proposed initial threshold of `0.70` per prediction on validation data. Keep threshold settings in the admin screen.
+- Urgency levels are Normal, High, and Urgent. The initial confidence gate is `0.45`, selected from the synthetic validation sweep. These scores are estimates, and admins can adjust the threshold. See the [measured routing coverage](ACCURACY.md).
 - Use a tested high-priority escalation for explicit compromise and ransomware reports. Cover native and romanised wording, reported or suspected compromise, and adjacent benign messages such as routine password resets or training questions. Keep the original predictions for evaluation and record the effective category and urgency applied by routing.
 - Admin rules match any specified combination of language, script, category, and urgency. Evaluate them in priority order after the escalation and confidence checks. The category defaults are Billing → Billing, Technical → Technical, Security incident → Security, Account → Account, and Other → General. Store the rule revision and route reason at intake.
 - Agents can confirm or correct the original routing decision, with the original queue retained. An operational handoff after correct routing is a separate event. A correction saves the ticket update, feedback, and audit event together.

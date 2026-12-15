@@ -1,0 +1,40 @@
+services:
+  helpdesk:
+    build: .
+    ports:
+      - "127.0.0.1:${HELPDESK_PORT:-8000}:8000"
+    environment:
+      HELPDESK_DATABASE: /runtime/helpdesk.db
+      HELPDESK_MODEL_ENDPOINT: ${HELPDESK_MODEL_ENDPOINT:-http://host.docker.internal:11434/v1/chat/completions}
+      HELPDESK_MODEL: ${HELPDESK_MODEL:-qwen3:4b}
+      HELPDESK_MODEL_API_KEY: ${HELPDESK_MODEL_API_KEY:-}
+      HELPDESK_MODEL_TIMEOUT: ${HELPDESK_MODEL_TIMEOUT:-45}
+      HELPDESK_SEED_SAMPLES: ${HELPDESK_SEED_SAMPLES:-1}
+      HELPDESK_SECURE_COOKIES: ${HELPDESK_SECURE_COOKIES:-0}
+      HELPDESK_ADMIN_PASSWORD: ${HELPDESK_ADMIN_PASSWORD:-}
+      HELPDESK_AGENT_PASSWORD: ${HELPDESK_AGENT_PASSWORD:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - helpdesk-data:/runtime
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+      start_period: 45s
+
+  # Start with `docker compose --profile local-model up -d ollama` and prepare
+  # weights explicitly with `docker compose exec ollama ollama pull qwen3:4b`.
+  # Set HELPDESK_MODEL_ENDPOINT=http://ollama:11434/v1/chat/completions for helpdesk.
+  ollama:
+    image: ollama/ollama:0.30.6@sha256:fbaaecc6c632a73c2b4ca25ef52dbee0b68d07783fcb850f916404c004040f90
+    profiles: [local-model]
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+
+volumes:
+  helpdesk-data:
+  ollama-models:
