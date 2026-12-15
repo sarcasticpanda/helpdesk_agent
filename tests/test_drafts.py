@@ -1,0 +1,148 @@
+import json
+
+import httpx
+import pytest
+
+from app import drafts
+
+
+LOCAL_ENDPOINT = "http://localhost:11434/v1/chat/completions"
+CUSTOMER_TURN = {"author": "customer", "body": "আমার account locked. Help করবেন?"}
+
+
+def _mock_provider(monkeypatch, *, document=None, status=200, raw=None):
+    calls = []
+
+    def post(url, *, json, headers, timeout):
+        calls.append((url, json, headers, timeout))
+        request = httpx.Request("POST", url)
+        if raw is not None:
+            return httpx.Response(status, content=raw, request=request)
+        return httpx.Response(status, json=document, request=request)
+
+    monkeypatch.setattr(drafts.httpx, "post", post)
+    return calls
+
+
+def _completion(content, finish_reason="stop"):
+    return {"choices": [{"message": {"content": content}, "finish_reason": finish_reason}]}
+
+
+def test_local_provider_receives_public_context_and_returns_only_the_reply(monkeypatch):
+    reply = "আপনার account access সমস্যার কথা জানানোর জন্য ধন্যবাদ। কী error দেখাচ্ছে?"
+    calls = _mock_provider(monkeypatch, document=_completion(f"<think>hidden</think>\n{reply}\n"))
+    thread = [
+        {**CUSTOMER_TURN, "email": "customer@example.test"},
+        {"author": "agent", "body": "private note", "visibility": "internal"},
+        {"author": "internal", "body": "another private note"},
+        {"author": "agent", "body": "Thanks for the details."},
+    ]
+
+    result = drafts.generate_draft(thread, "bn", "mixed", endpoint=LOCAL_ENDPOINT, model="qwen3:4b")
+
+    assert result == reply
+    url, body, headers, timeout = calls[0]
+    assert url == LOCAL_ENDPOINT
+    assert headers == {}
+    assert timeout == 45
+    assert body["model"] == "qwen3:4b"
+    assert body["reasoning_effort"] == "none"
+    assert body["stream"] is False
+    assert body["max_tokens"] > 0
+    assert "Bangla (Bengali)" in body["messages"][0]["content"]
+    assert "script mix" in body["messages"][0]["content"]
+    assert json.loads(body["messages"][1]["content"]) == [
+        CUSTOMER_TURN,
+        {"author": "staff", "body": "Thanks for the details."},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("language", "script", "expected_language", "expected_script"),
+    [
+        ("en", "latin", "English", "Latin"),
+        ("hi", "latin", "Hindi", "romanized"),
+        ("hi", "devanagari", "Hindi", "Devanagari"),
+        ("bn", "latin", "Bangla", "romanized"),
+        ("bn", "bengali", "Bangla", "Bengali script"),
+    ],
+)
+def test_hosted_provider_uses_configured_endpoint_and_output_language(
+    monkeypatch, language, script, expected_language, expected_script
+):
+    calls = _mock_provider(monkeypatch, document=_completion("Reply text."))
+    endpoint = "https://api.openai.com/v1/chat/completions"
+
+    assert drafts.generate_draft(
+        [CUSTOMER_TURN], language, script, endpoint=endpoint, model="example-model", api_key="test-key", timeout=8
+    ) == "Reply text."
+
+    url, body, headers, timeout = calls[0]
+    assert url == endpoint
+    assert headers == {"Authorization": "Bearer test-key"}
+    assert timeout == 8
+    assert body["model"] == "example-model"
+    assert body["max_completion_tokens"] > 0
+    assert "reasoning_effort" not in body
+    system_prompt = body["messages"][0]["content"]
+    assert f"Write in {expected_language}" in system_prompt
+    assert expected_script in system_prompt
+
+
+def test_keeps_customer_context_when_many_staff_messages_follow(monkeypatch):
+    calls = _mock_provider(monkeypatch, document=_completion("Reply text."))
+    thread = [CUSTOMER_TURN] + [{"author": "staff", "body": f"Reply {i}"} for i in range(20)]
+
+    drafts.generate_draft(thread, "bn", "bengali", endpoint=LOCAL_ENDPOINT, model="example-model")
+
+    context = json.loads(calls[0][1]["messages"][1]["content"])
+    assert len(context) == 8
+    assert context[0] == CUSTOMER_TURN
+    assert context[-1] == {"author": "staff", "body": "Reply 19"}
+
+
+@pytest.mark.parametrize(
+    ("status", "expected_message"),
+    [(401, "credentials"), (404, "could not be found"), (429, "busy"), (503, "HTTP 503")],
+)
+def test_http_errors_omit_provider_response_text(monkeypatch, status, expected_message):
+    _mock_provider(monkeypatch, status=status, raw=b"private provider detail")
+
+    with pytest.raises(drafts.DraftError, match=expected_message) as raised:
+        drafts.generate_draft([CUSTOMER_TURN], "bn", "mixed", endpoint=LOCAL_ENDPOINT, model="example-model")
+
+    assert "private provider detail" not in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("error_type", "expected_message"),
+    [(httpx.ReadTimeout, "timed out"), (httpx.ConnectError, "unreachable")],
+)
+def test_transport_errors_are_reported_without_raw_details(monkeypatch, error_type, expected_message):
+    def post(*args, **kwargs):
+        raise error_type("private provider detail")
+
+    monkeypatch.setattr(drafts.httpx, "post", post)
+
+    with pytest.raises(drafts.DraftError, match=expected_message) as raised:
+        drafts.generate_draft([CUSTOMER_TURN], "bn", "mixed", endpoint=LOCAL_ENDPOINT, model="example-model")
+
+    assert "private provider detail" not in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        {"choices": []},
+        _completion(None),
+        _completion(" "),
+        _completion("Reply cut short", "length"),
+        _completion("<think>Still thinking"),
+        _completion("X" * 2_001),
+    ],
+)
+def test_unusable_provider_results_raise_draft_error(monkeypatch, document):
+    _mock_provider(monkeypatch, document=document)
+
+    with pytest.raises(drafts.DraftError, match="write the reply manually"):
+        drafts.generate_draft([CUSTOMER_TURN], "bn", "mixed", endpoint=LOCAL_ENDPOINT, model="example-model")

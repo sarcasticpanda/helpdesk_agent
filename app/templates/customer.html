@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}{{ ticket.reference }} · Deskline{% endblock %}
+{% block content %}
+<div class="narrow">
+    <div class="page-heading">
+        <div><p class="reference">{{ ticket.reference }}</p><h1>{{ ticket.subject }}</h1></div>
+        <span class="tag">{{ statuses[ticket.status] }}</span>
+    </div>
+    <p class="muted">Save this private link to follow your ticket and read replies.</p>
+    {% include '_error.html' %}
+    {% include '_messages.html' %}
+    <form class="surface fields" method="post" action="/customer/{{ token }}">
+        <input type="hidden" name="action_id" value="{{ action_id }}">
+        <label>Add a message<textarea name="body" rows="4" maxlength="6000" required></textarea></label>
+        <div><button class="button primary">Send message</button></div>
+    </form>
+</div>
+{% endblock %}

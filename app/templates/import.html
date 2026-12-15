@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Import tickets · Deskline{% endblock %}
+{% block content %}
+<div class="narrow">
+    <div class="page-heading"><div><h1>Import tickets</h1><p class="muted">Upload a JSON file or paste a batch of up to 100 messages.</p></div></div>
+    {% include '_error.html' %}
+    <form class="surface fields" method="post" action="/staff/import" enctype="multipart/form-data">
+        <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+        <label>JSON file<input name="file" type="file" accept=".json,application/json"></label>
+        <label>JSON text<textarea name="payload" rows="7" spellcheck="false">{{ pasted }}</textarea></label>
+        <details><summary>See the expected format</summary><pre>{"messages": [{"message_id": "mail-001", "from": "customer@example.com", "subject": "Cannot sign in", "body": "My account is locked."}]}</pre></details>
+        <div><button class="button primary">Import tickets</button></div>
+    </form>
+    {% if results %}
+    <section class="surface stacked" aria-labelledby="results-title">
+        <h2 id="results-title">Import results</h2>
+        <ul class="history">{% for result in results %}<li><strong>Row {{ result.row }}</strong>{% if result.error %}<p>{{ result.error }}</p>{% else %}<p><a href="/staff/tickets/{{ result.reference }}">{{ result.reference }}</a> · {% if result.token %}<a href="/customer/{{ result.token }}">Private customer link</a>{% else %}Already imported{% endif %}</p>{% endif %}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

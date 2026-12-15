@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}Request support · Deskline{% endblock %}
+{% block content %}
+<div class="intake-grid">
+    <section class="intake-intro">
+        <h1>How can we help?</h1>
+        <p>Describe the issue in the language you’re comfortable with.</p>
+        <p class="language-line"><span lang="en">English</span><span lang="hi">हिन्दी</span><span lang="bn">বাংলা</span></p>
+        <p class="small">You can also write Hindi or Bangla using English letters.</p>
+    </section>
+    <section class="surface intake-form" aria-labelledby="intake-title">
+        <h2 id="intake-title">Request support</h2>
+        {% include '_error.html' %}
+        <form class="fields" method="post" action="/tickets">
+            <label>Email address<input name="email" type="email" autocomplete="email" maxlength="254" value="{{ fields.email|default('') }}" required></label>
+            <label>Subject<input name="subject" maxlength="160" value="{{ fields.subject|default('') }}" required></label>
+            <label>What happened?<textarea name="body" rows="6" maxlength="6000" required>{{ fields.body|default('') }}</textarea></label>
+            <div class="form-action"><button class="button primary">Submit ticket</button><span class="muted small">You’ll get a private link to follow replies.</span></div>
+        </form>
+    </section>
+</div>
+{% endblock %}

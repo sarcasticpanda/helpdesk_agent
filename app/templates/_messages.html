@@ -1,0 +1,8 @@
+<div class="messages">
+    {% for message in messages %}
+    <article class="message {{ 'internal' if message.visibility == 'internal' else message.author }}" aria-label="{{ 'Internal note' if message.visibility == 'internal' else message.author|capitalize + ' message' }}">
+        <div class="message-meta"><strong>{{ 'Internal note' if message.visibility == 'internal' else ('Support agent' if message.author == 'agent' else 'Customer') }}</strong><time datetime="{{ message.created_at }}">{{ timestamp(message.created_at) }}</time></div>
+        <p class="message-body" dir="auto">{{ message.body }}</p>
+    </article>
+    {% endfor %}
+</div>

@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}Reports · Deskline{% endblock %}
+{% block content %}
+<div class="page-heading"><div><h1>Reports</h1><p class="muted">Ticket volume, routing reviews, and first response times.</p></div></div>
+<form class="surface filters report-filter" method="get" action="/staff/reports">
+    <label>Start date<input type="date" name="start" value="{{ start or '' }}"></label><label>End date<input type="date" name="end" value="{{ end or '' }}"></label><button class="button secondary">Apply dates</button><a href="/staff/reports">Clear dates</a>
+</form>
+<div class="report-grid">
+    <section class="surface compact"><h2>Tickets received</h2><p class="metric">{{ result.total }}</p></section>
+    <section class="surface compact"><h2>Reviewed routing accuracy</h2><p class="metric">{% if result.reviewed %}{{ '%.0f'|format(result.correct * 100 / result.reviewed) }}%{% else %}—{% endif %}</p><p class="muted small">{{ result.correct }} correct · {{ result.reviewed }} reviewed of {{ result.total }}</p></section>
+    <section class="surface compact"><h2>Median first response</h2><p class="metric">{% if result.median_minutes is not none %}{{ result.median_minutes }} min{% else %}—{% endif %}</p><p class="muted small">{{ result.replied }} answered · {{ result.total - result.replied }} unanswered</p></section>
+</div>
+<section class="surface stacked" aria-labelledby="volume-title">
+    <h2 id="volume-title">Volume by language and category</h2>
+    {% if result.cross %}<table><thead><tr><th scope="col">Language</th><th scope="col">Category</th><th scope="col">Tickets</th></tr></thead><tbody>{% for row in result.cross %}<tr><td>{{ labels.language.get(row.language, 'Uncertain') }}</td><td>{{ labels.category.get(row.category, 'Uncertain') }}</td><td>{{ row.total }}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="muted">No tickets match this date range.</p>{% endif %}
+</section>
+{% endblock %}

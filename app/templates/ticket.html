@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% block title %}{{ ticket.reference }} · Deskline{% endblock %}
+{% block content %}
+<a class="back-link" href="/staff/queues?queue={{ ticket.queue }}">Back to {{ queues[ticket.queue] }}</a>
+<div class="page-heading"><div><p class="reference">{{ ticket.reference }}</p><h1 dir="auto">{{ ticket.subject }}</h1><p class="muted">{{ ticket.email }} · {{ timestamp(ticket.created_at) }}</p></div><div class="headline-tags"><span class="tag {{ ticket.urgency or '' }}">{{ labels.urgency.get(ticket.urgency, 'Uncertain') }}</span><span class="tag">{{ statuses[ticket.status] }}</span></div></div>
+{% include '_error.html' %}
+{% if thread_link %}<p class="notice" role="status">New private link created. <a href="{{ thread_link }}">Open and copy the customer link</a>.</p>{% endif %}
+<div class="detail-grid">
+    <div class="detail-thread">
+        <h2>Conversation</h2>
+        {% include '_messages.html' %}
+        <form class="surface fields" method="post" action="/staff/tickets/{{ ticket.reference }}/reply">
+            <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+            <input type="hidden" name="action_id" value="{{ action_id }}">
+            <label>Customer reply<textarea name="body" rows="6" maxlength="6000" dir="auto">{{ composer }}</textarea></label>
+            <div class="form-action"><button class="button primary">Send reply</button><button class="button secondary" formaction="/staff/tickets/{{ ticket.reference }}/draft">Generate draft</button></div>
+        </form>
+        <details class="surface details-panel">
+            <summary>Add internal note</summary>
+            <form class="fields" method="post" action="/staff/tickets/{{ ticket.reference }}/reply">
+                <input type="hidden" name="csrf" value="{{ request.state.csrf }}"><input type="hidden" name="action_id" value="{{ action_id }}-note"><input type="hidden" name="visibility" value="internal">
+                <label>Staff-only note<textarea name="body" rows="3" maxlength="6000" required></textarea></label>
+                <div><button class="button secondary">Save note</button></div>
+            </form>
+        </details>
+    </div>
+    <aside class="detail-tools" aria-label="Ticket controls">
+        <section class="surface compact">
+            <h2>First response</h2>
+            <p class="sla">{{ sla_text(ticket.due_at, ticket.first_reply_at) }}</p>
+            <p class="muted small">Due {{ timestamp(ticket.due_at) }}</p>
+        </section>
+        <section class="surface compact">
+            <h2>Ticket settings</h2>
+            <form class="fields" method="post" action="/staff/tickets/{{ ticket.reference }}/settings">
+                <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                <div class="field-grid">
+                    <label>Queue<select name="queue">{% for key, name in queues.items() %}<option value="{{ key }}" {% if key == ticket.queue %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+                    <label>Status<select name="status">{% for key, name in statuses.items() %}<option value="{{ key }}" {% if key == ticket.status %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+                    {% for field in ('language', 'script', 'category', 'urgency') %}
+                    <label>{{ field|capitalize }}<select name="{{ field }}">{% if field != 'script' %}<option value="">Uncertain</option>{% endif %}{% for key, name in labels[field].items() %}<option value="{{ key }}" {% if key == ticket[field] %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+                    {% endfor %}
+                </div>
+                <label>Correct initial queue<select name="review_queue"><option value="">Use new queue when rerouting</option><option value="handoff">Operational handoff only</option>{% for key, name in queues.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></label>
+                <label>Reason for reroute or review<input name="reason" maxlength="400"></label>
+                <button class="button primary">Save settings</button>
+            </form>
+        </section>
+        <details class="surface details-panel">
+            <summary>Initial routing and confidence</summary>
+            <p>{{ queues[ticket.initial_queue] }} · {{ ticket.routing_reason }}</p>
+            <p class="muted small">Rule revision {{ ticket.routing_revision }}</p>
+            <dl class="routing-values">
+                {% for field in ('language', 'category', 'urgency') %}<div><dt>{{ field|capitalize }}</dt><dd>{{ labels[field].get(prediction[field], 'Uncertain') }} · {{ '%.0f'|format(prediction[field + '_confidence'] * 100) }}%</dd></div>{% endfor %}
+            </dl>
+        </details>
+        <details class="surface details-panel">
+            <summary>Ticket history</summary>
+            <ul class="history">{% for entry in history %}<li><strong>{{ entry.event }}</strong><p>{{ entry.detail }}</p><span class="muted small">{{ entry.username or 'System' }} · {{ timestamp(entry.created_at) }}</span></li>{% endfor %}</ul>
+        </details>
+        <form method="post" action="/staff/tickets/{{ ticket.reference }}/private-link">
+            <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+            <button class="button secondary">Replace customer link</button>
+        </form>
+    </aside>
+</div>
+{% endblock %}

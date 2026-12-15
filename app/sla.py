@@ -1,0 +1,26 @@
+from datetime import datetime, timedelta, timezone
+
+
+TARGETS = {"normal": 240, "high": 60, "urgent": 15}
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc).replace(microsecond=0)
+
+
+def first_response_due(created_at: str, urgency: str | None) -> str:
+    opened = datetime.fromisoformat(created_at)
+    return (opened + timedelta(minutes=TARGETS.get(urgency, TARGETS["normal"]))).isoformat()
+
+
+def sla_text(due_at: str, first_reply_at: str | None, now: datetime | None = None) -> str:
+    due = datetime.fromisoformat(due_at)
+    if first_reply_at:
+        return "Replied on time" if datetime.fromisoformat(first_reply_at) <= due else "Replied late"
+    remaining = (due - (now or utc_now())).total_seconds()
+    if remaining == 0:
+        return "Due now"
+    minutes = int((abs(remaining) + 59) // 60)
+    hours, remainder = divmod(minutes, 60)
+    text = f"{hours}h {remainder:02d}m" if hours else f"{remainder}m"
+    return f"{text} overdue" if remaining < 0 else f"{text} left"

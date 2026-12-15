@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}Staff sign-in · Deskline{% endblock %}
+{% block content %}
+<section class="surface sign-in-panel">
+    <h1>Staff sign-in</h1>
+    {% include '_error.html' %}
+    <form class="fields" method="post" action="/staff/sign-in">
+        <input type="hidden" name="challenge" value="{{ challenge }}">
+        <label>Username<input name="username" autocomplete="username" maxlength="100" required></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
+        <button class="button primary">Sign in</button>
+    </form>
+</section>
+{% endblock %}

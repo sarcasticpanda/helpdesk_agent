@@ -1,0 +1,9 @@
+{% extends 'base.html' %}
+{% block title %}Deskline Helpdesk{% endblock %}
+{% block content %}
+<section class="surface narrow">
+    <h1>Unable to open this page</h1>
+    <p>{{ error }}</p>
+    <a class="button primary" href="{{ '/staff/queues' if request.state.staff else '/' }}">{{ 'Back to queues' if request.state.staff else 'Go to support' }}</a>
+</section>
+{% endblock %}

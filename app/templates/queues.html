@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}Queues · Deskline{% endblock %}
+{% block content %}
+<div class="page-heading"><div><h1>Queues</h1><p class="muted">Find and work support tickets.</p></div><a class="button secondary" href="/tickets/new">Open public form</a></div>
+<div class="workspace-grid">
+    <nav class="surface queue-nav" aria-label="Ticket queues">
+        <a href="/staff/queues" {% if not active_queue %}aria-current="page"{% endif %}>All queues<span>{{ counts.values()|sum }}</span></a>
+        {% for key, name in queues.items() %}
+        <a href="/staff/queues?queue={{ key }}" {% if key == active_queue %}aria-current="page"{% endif %}>{{ name }}<span>{{ counts.get(key, 0) }}</span></a>
+        {% endfor %}
+    </nav>
+    <section class="surface list-panel" aria-label="Tickets">
+        <form class="filters" method="get" action="/staff/queues">
+            <input type="hidden" name="queue" value="{{ active_queue }}">
+            <label>Find a ticket<input name="search" type="search" placeholder="Subject or ticket number" value="{{ search }}"></label>
+            <label>Status<select name="status"><option value="">All statuses</option>{% for key, name in statuses.items() %}<option value="{{ key }}" {% if key == active_status %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+            <button class="button secondary">Filter</button>
+        </form>
+        {% if tickets %}
+        <ul class="ticket-list">
+            {% for ticket in tickets %}
+            <li><a class="ticket-row" href="/staff/tickets/{{ ticket.reference }}">
+                <div><span class="reference">{{ ticket.reference }}</span><strong class="subject" dir="auto">{{ ticket.subject }}</strong><span class="muted small">{{ queues[ticket.queue] }} · {{ labels.language.get(ticket.language, 'Language uncertain') }} · {{ statuses[ticket.status] }}</span></div>
+                <div class="row-meta"><span class="tag {{ ticket.urgency or '' }}">{{ labels.urgency.get(ticket.urgency, 'Uncertain') }}</span><span class="muted small">{{ sla_text(ticket.due_at, ticket.first_reply_at) }}</span></div>
+            </a></li>
+            {% endfor %}
+        </ul>
+        <nav class="pager" aria-label="Ticket pages">
+            {% if page_no > 1 %}<a href="?queue={{ active_queue }}&amp;status={{ active_status }}&amp;search={{ search|urlencode }}&amp;page_no={{ page_no - 1 }}">Previous</a>{% endif %}
+            <span>Page {{ page_no }}</span>
+            {% if has_next %}<a href="?queue={{ active_queue }}&amp;status={{ active_status }}&amp;search={{ search|urlencode }}&amp;page_no={{ page_no + 1 }}">Next</a>{% endif %}
+        </nav>
+        {% else %}<div class="empty-state"><h2>No tickets found</h2><p>Choose another queue or clear your filters.</p></div>{% endif %}
+    </section>
+</div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% macro rule_form(rule, labels, queues, csrf) %}
+<form class="fields" method="post" action="/staff/routing">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="rule_id" value="{{ rule.id|default(0) }}">
+    <div class="field-grid"><label>Rule name<input name="name" maxlength="70" value="{{ rule.name|default('') }}" required></label><label>Priority<input name="priority" type="number" min="0" max="9999" value="{{ rule.priority|default(100) }}" required></label></div>
+    <div class="field-grid">{% for key, options in labels.items() %}<label>{{ key|capitalize }}<select name="{{ key }}"><option value="">Any</option>{% for value, label in options.items() %}<option value="{{ value }}" {% if rule[key]|default('') == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endfor %}</div>
+    <label>Destination queue<select name="queue">{% for key, name in queues.items() %}<option value="{{ key }}" {% if rule.queue|default('') == key %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+    <label class="checkbox"><input name="enabled" type="checkbox" {% if rule.enabled|default(true) %}checked{% endif %}>Enabled</label>
+    <div class="form-action"><button class="button primary" name="action" value="save">Save rule</button>{% if rule.id is defined %}<button class="button secondary" name="action" value="delete" formnovalidate>Remove rule</button>{% endif %}</div>
+</form>
+{% endmacro %}
+{% block title %}Routing rules · Deskline{% endblock %}
+{% block content %}
+<div class="narrow">
+    <div class="page-heading"><div><h1>Routing rules</h1><p class="muted">Rules apply to new tickets in ascending priority order.</p></div><span class="tag">Revision {{ settings_row.revision }}</span></div>
+    {% include '_error.html' %}
+    <section class="surface compact">
+        <h2>Triage confidence</h2><p class="muted">A ticket goes to Triage when one of its required predictions falls below this value. Explicit security incidents go to Security first.</p>
+        <form class="filters" method="post" action="/staff/routing">
+            <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+            <label>Threshold<input type="number" name="threshold" min="0" max="1" step="0.01" value="{{ settings_row.threshold }}" required></label>
+            <button class="button secondary" name="action" value="threshold">Save threshold</button>
+        </form>
+    </section>
+    {% for rule in rules %}<details class="surface details-panel"><summary>{{ rule.name }} · Priority {{ rule.priority }} · {{ 'Enabled' if rule.enabled else 'Disabled' }}</summary>{{ rule_form(rule, labels, queues, request.state.csrf) }}</details>{% endfor %}
+    <details class="surface details-panel" open><summary>Add routing rule</summary>{{ rule_form({}, labels, queues, request.state.csrf) }}</details>
+</div>
+{% endblock %}
