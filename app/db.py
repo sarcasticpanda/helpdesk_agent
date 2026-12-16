@@ -1,4 +1,5 @@
 import sqlite3
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -42,6 +43,18 @@ class Database:
         finally:
             db.close()
 
+    def _enable_wal(self, attempts: int = 100) -> None:
+        """Switch to WAL. SQLite can refuse this without waiting while another process holds a lock, so retry briefly."""
+        for attempt in range(attempts):
+            try:
+                with self.connect() as db:
+                    db.execute("PRAGMA journal_mode=WAL")
+                return
+            except sqlite3.OperationalError as exc:
+                if "locked" not in str(exc) or attempt == attempts - 1:
+                    raise
+                time.sleep(0.05)
+
     def schema_version(self) -> int:
         with self.connect() as db:
             return db.execute("PRAGMA user_version").fetchone()[0]
@@ -55,8 +68,7 @@ class Database:
         """
         self.path.parent.mkdir(parents=True, exist_ok=True)
         applied = []
-        with self.connect() as db:
-            db.execute("PRAGMA journal_mode=WAL")
+        self._enable_wal()
         for script in sorted(MIGRATIONS.glob("[0-9][0-9][0-9]_*.sql")):
             number = int(script.name[:3])
             with self.connect(write=True) as db:

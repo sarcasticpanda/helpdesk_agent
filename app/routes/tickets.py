@@ -20,7 +20,7 @@ from ..teams import (
     decide_approval, load_ticket, pending_approval_teams, request_approval, require_work, share_with_team,
     shared_condition, shared_teams, staff_name, team_roster, ticket_access, visible_condition, withdraw_approval,
 )
-from ..tickets import SettingsChange, append_message, renew_access_link, thread, update_settings
+from ..tickets import SettingsChange, append_message, renew_access_link, settings_version, thread, update_settings
 from ..web import acting_staff, database, form_int, form_text, may_post, page, require_staff, settings, staff_form
 
 
@@ -112,13 +112,14 @@ def ticket_page(request: Request, reference: str, *, error=None, composer="", th
         shares=shares, share_targets={key: name for key, name in QUEUES.items() if key not in unavailable},
         approval_targets={key: name for key, name in QUEUES.items() if key not in (ticket["queue"], "triage")},
         customer_tickets=customer_tickets, hidden_tickets=hidden_tickets,
-        assign_others=access == WORK and can_assign_others(staff, ticket), **context,
+        assign_others=access == WORK and can_assign_others(staff, ticket), version=settings_version(ticket), **context,
     )
 
 
 @router.get("/staff/tickets/{reference}")
 def staff_ticket(request: Request, reference: str, done: str = ""):
-    notices = {"assigned": "Assignment saved.", "shared": "Ticket shared.", "approval": "Approval request sent.", "decided": "Decision saved."}
+    notices = {"assigned": "Assignment saved.", "shared": "Ticket shared.", "approval": "Approval request sent.", "decided": "Decision saved.",
+               "saved": "Ticket updated."}
     return ticket_page(request, reference, notice=notices.get(done))
 
 
@@ -168,7 +169,7 @@ async def update_ticket(request: Request, reference: str):
     change = SettingsChange(
         queue=form_text(form, "queue"), status=form_text(form, "status"),
         labels={key: form_text(form, key) or None for key in LABELS},
-        review_choice=form_text(form, "review_queue"), reason=form_text(form, "reason"),
+        review_choice=form_text(form, "review_queue"), reason=form_text(form, "reason"), version=form_text(form, "version"),
     )
     try:
         with database(request).connect(write=True) as db:
@@ -181,7 +182,7 @@ async def update_ticket(request: Request, reference: str):
         return ticket_page(request, reference, error=str(exc))
     if not still_visible:
         return RedirectResponse(f"/staff/queues?moved={reference}", 303)
-    return back_to(reference)
+    return back_to(reference, "saved")
 
 
 @router.post("/staff/tickets/{reference}/private-link")

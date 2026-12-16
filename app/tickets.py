@@ -4,6 +4,7 @@ Domain functions take an open connection. The caller owns the transaction, so an
 action, its history entries, and its notifications commit together.
 """
 
+import hashlib
 import secrets
 from dataclasses import dataclass
 
@@ -68,6 +69,14 @@ def updated_deadline(ticket, urgency: str | None) -> str:
     return ticket["due_at"] if ticket["first_reply_at"] else first_response_due(ticket["created_at"], urgency)
 
 
+SETTINGS_FIELDS = ("queue", "status", *LABELS)
+
+
+def settings_version(ticket) -> str:
+    """A short fingerprint of the fields the settings forms edit, to catch stale browser tabs."""
+    return hashlib.sha256("|".join(str(ticket[field]) for field in SETTINGS_FIELDS).encode()).hexdigest()[:16]
+
+
 @dataclass(frozen=True)
 class SettingsChange:
     queue: str
@@ -75,6 +84,7 @@ class SettingsChange:
     labels: dict  # language, script, category, urgency; None means uncertain
     review_choice: str  # "", "handoff", or a queue key
     reason: str
+    version: str = ""  # settings_version() when the form was rendered; empty skips the check
 
 
 def update_settings(db, staff: dict, ticket, change: SettingsChange) -> None:
@@ -84,6 +94,8 @@ def update_settings(db, staff: dict, ticket, change: SettingsChange) -> None:
     A ticket can't be resolved while another team's approval is pending.
     """
     labels = change.labels
+    if change.version and change.version != settings_version(ticket):
+        raise Invalid("Someone changed this ticket after you opened it. Check the current values and try again.")
     if change.queue not in QUEUES or change.status not in STATUSES:
         raise Invalid("Choose a valid queue and status.")
     if change.review_choice and change.review_choice not in QUEUES and change.review_choice != "handoff":

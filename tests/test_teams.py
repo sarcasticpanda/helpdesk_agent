@@ -334,7 +334,7 @@ def test_transfer_notifies_receiver_keeps_previous_team_read_access_and_clears_o
     move = settings_form(ticket(desk, reference), queue="account", review_queue="handoff", reason="Identity reset needed")
     moved = lead.post(url + "/settings", move)
     # The Security lead keeps read access through the previous-owner share, so they return to the ticket.
-    assert moved.status_code == 303 and moved.headers["location"] == url
+    assert moved.status_code == 303 and moved.headers["location"] == url + "?done=saved"
 
     row = ticket(desk, reference)
     assert (row["queue"], row["assignee_id"]) == ("account", None)

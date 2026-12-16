@@ -178,3 +178,18 @@ def test_health_reports_schema_and_requests_are_logged(desk, caplog):
         public.get("/")
     assert health["schema_version"] == database.schema_version() >= 3 and health["classifier_ready"]
     assert any("method=GET path=/ status=200" in record.getMessage() for record in caplog.records)
+
+
+def test_requester_is_warned_when_the_last_reviewer_is_deactivated(desk):
+    app, database, _ = desk
+    reference = new_ticket(database, "security")
+    lead = staff(database, "security_lead")
+    act(database, teams.request_approval, lead, ticket_row(database, reference), "account", "Confirm identity")
+    reviewer = staff(database, "account_agent")
+    admin, csrf = signed_in(app, "admin")
+    admin.post(f"/staff/people/{reviewer['id']}", data={"csrf": csrf, "display_name": "Account agent", "role": "agent"})
+    with database.connect() as db:
+        bodies = [row[0] for row in db.execute("SELECT body FROM notifications WHERE user_id = ?", (lead["id"],))]
+        status = db.execute("SELECT status FROM approvals").fetchone()[0]
+    assert status == "pending"  # never approved by default
+    assert any("Nobody in the Account team can decide" in body for body in bodies)

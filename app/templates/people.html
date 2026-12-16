@@ -56,12 +56,15 @@
             {% else %}<p class="quiet-state small">No one is in this team yet.</p>{% endif %}
             {% if key in manages %}
             {% if candidates[key] %}
-            <form class="filters roster-add" method="post" action="/staff/teams/{{ key }}">
-                <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
-                <label class="pick-person">Add to team<select name="user_id">{% for person in candidates[key] %}<option value="{{ person.id }}">{{ person.name }}</option>{% endfor %}</select></label>
-                {% if is_admin %}<label class="role-pick">Role<select name="role">{% for role, label in team_roles.items() %}<option value="{{ role }}" {% if role == 'member' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="role" value="member">{% endif %}
-                <button class="button secondary">Add</button>
-            </form>
+            <details class="nested roster-add">
+                <summary>Add member<span class="visually-hidden"> to {{ name }}</span></summary>
+                <form class="filters" method="post" action="/staff/teams/{{ key }}">
+                    <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                    <label class="pick-person">Person<select name="user_id">{% for person in candidates[key] %}<option value="{{ person.id }}">{{ person.name }}</option>{% endfor %}</select></label>
+                    {% if is_admin %}<label class="role-pick">Role<select name="role">{% for role, label in team_roles.items() %}<option value="{{ role }}" {% if role == 'member' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="role" value="member">{% endif %}
+                    <button class="button secondary">Add to {{ name }}</button>
+                </form>
+            </details>
             {% endif %}
             {% endif %}
         </article>

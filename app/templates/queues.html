@@ -32,7 +32,8 @@
             {% for ticket in tickets %}
             <li><a class="ticket-row" href="/staff/tickets/{{ ticket.reference }}">
                 <div><span class="reference">{{ ticket.reference }}</span><strong class="subject" dir="auto">{{ ticket.subject }}</strong><span class="muted small">{{ queues[ticket.queue] }} · {{ labels.language.get(ticket.language, 'Language uncertain') }} · {{ statuses[ticket.status] }} · {{ ticket.assignee_name or 'Unassigned' }}</span></div>
-                <div class="row-meta"><span class="tag {{ ticket.urgency or '' }}">{{ labels.urgency.get(ticket.urgency, 'Uncertain') }}</span><span class="muted small">{{ sla_text(ticket.due_at, ticket.first_reply_at) }}</span></div>
+                {% set sla = sla_state(ticket.created_at, ticket.due_at, ticket.first_reply_at) %}
+                <div class="row-meta"><span class="tag {{ ticket.urgency or '' }}">{{ labels.urgency.get(ticket.urgency, 'Uncertain') }}</span><span class="small sla-text sla-{{ sla }}">{{ sla_text(ticket.due_at, ticket.first_reply_at) }}{% if sla == 'at_risk' %}<span class="visually-hidden">, due soon</span>{% endif %}</span></div>
             </a></li>
             {% endfor %}
         </ul>

@@ -104,7 +104,7 @@ Each queue belongs to a team, and staff open only their teams' tickets. Use a se
 3. Sign in as `account_agent` in the other window. The ticket appears under **Shared with my teams**, because the default share rule shares security incidents with the Account team. The Account team can read it and add internal notes.
 4. As `security_lead`, open **Ask another team to approve**, choose Account, describe what to confirm, and select **Request approval**. The Resolved status is now disabled.
 5. As `account_agent`, open the ticket from **Needs my approval** and select **Approve**. Declining requires a note.
-6. As `security_lead`, set the status to Resolved in **Ticket settings** and save.
+6. As `security_lead`, select **Resolved** in the status buttons under the reply box.
 7. Sign in as `admin`, open **People**, and use **Add person** to create an account in a team. Its temporary password is shown once, and the person chooses a new one when they first sign in.
 
 [Teams, people, and cross-team work](docs/TEAMS_AND_ACCESS.md) has the full access rules.
