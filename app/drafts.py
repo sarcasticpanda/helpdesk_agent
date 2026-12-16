@@ -28,6 +28,7 @@ _MAX_DRAFT_CHARS = 2_000
 _MAX_REPLY_TOKENS = 700
 _TEMPERATURE = 0.3
 _LEADING_REASONING = re.compile(r"^(?:\s*<think>.*?</think>)+\s*", re.IGNORECASE | re.DOTALL)
+_OUT_OF_MEMORY = re.compile(r"out[- ]of[- ]memory|unable to allocate|failed to allocate", re.IGNORECASE)
 _MIN_ECHO_CHARS = 12
 _ECHO_SIMILARITY = 0.9
 
@@ -165,6 +166,11 @@ def generate_draft(
             raise DraftError("The draft endpoint or configured model could not be found.") from None
         if status == 429:
             raise DraftError("The draft provider is busy. Try again or write the reply manually.") from None
+        if status >= 500 and _OUT_OF_MEMORY.search(error.response.text):
+            raise DraftError(
+                "The draft model does not have enough memory on this computer. "
+                "Close other programs and try again, or write the reply manually."
+            ) from None
         raise DraftError(f"The draft provider returned HTTP {status}. You can write the reply manually.") from None
     except httpx.RequestError:
         raise DraftError("The draft model is unreachable. Try again or write the reply manually.") from None

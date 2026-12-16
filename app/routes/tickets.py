@@ -119,7 +119,7 @@ def ticket_page(request: Request, reference: str, *, error=None, composer="", th
 @router.get("/staff/tickets/{reference}")
 def staff_ticket(request: Request, reference: str, done: str = ""):
     notices = {"assigned": "Assignment saved.", "shared": "Ticket shared.", "approval": "Approval request sent.", "decided": "Decision saved.",
-               "saved": "Ticket updated."}
+               "saved": "Ticket updated.", "replied": "Reply sent to the customer.", "noted": "Internal note added."}
     return ticket_page(request, reference, notice=notices.get(done))
 
 
@@ -139,7 +139,7 @@ async def staff_reply(request: Request, reference: str):
             append_message(db, ticket["id"], user_id=staff["id"], body=body, internal=internal, action_id=form_text(form, "action_id"))
     except Invalid as exc:
         return ticket_page(request, reference, error=str(exc), composer="" if internal else body)
-    return back_to(reference)
+    return back_to(reference, "noted" if internal else "replied")
 
 
 @router.post("/staff/tickets/{reference}/draft")

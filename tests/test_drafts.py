@@ -208,3 +208,11 @@ def test_reply_that_only_repeats_the_customer_is_rejected(monkeypatch):
 
 def test_short_customer_messages_are_not_treated_as_echoes():
     assert drafts.drop_echo("Help please. We can look into it.", "Help please") == "Help please. We can look into it."
+
+
+def test_out_of_memory_on_the_model_server_gets_a_plain_message(monkeypatch):
+    _mock_provider(monkeypatch, status=500, raw=b'{"error":"llama-server reported out-of-memory during startup: '
+                                               b'failed to allocate CUDA_Host buffer of size 979935744"}')
+    with pytest.raises(drafts.DraftError) as raised:
+        drafts.generate_draft([CUSTOMER_TURN], "en", "latin", endpoint=LOCAL_ENDPOINT, model="m", provider="ollama")
+    assert "enough memory" in str(raised.value) and "979935744" not in str(raised.value)
