@@ -132,4 +132,5 @@ Use `docker compose down` to stop and uninstall the Compose containers while ret
 4. [Dataset and evaluation](docs/DATA_AND_EVALUATION.md) covers the 600 labelled tickets, accuracy calculations, and reply review.
 5. [Platform and model decisions](docs/PLATFORM_AND_MODELS.md) covers deployment, misspellings, code-switching, and the future speech pilot.
 6. [Measured accuracy](docs/ACCURACY.md) reports full-sample and held-out results.
-7. [Five-day implementation checklist](docs/superpowers/plans/2026-12-15-helpdesk.md) tracks build and release work.
+7. [Browser test record](docs/BROWSER_TEST.md) covers a click-through of the customer and staff pages in all five writing forms, and the problems it found.
+8. [Five-day implementation checklist](docs/superpowers/plans/2026-12-15-helpdesk.md) tracks build and release work.

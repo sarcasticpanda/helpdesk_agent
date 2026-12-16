@@ -31,6 +31,7 @@ _LEADING_REASONING = re.compile(r"^(?:\s*<think>.*?</think>)+\s*", re.IGNORECASE
 _OUT_OF_MEMORY = re.compile(r"out[- ]of[- ]memory|unable to allocate|failed to allocate", re.IGNORECASE)
 _MIN_ECHO_CHARS = 12
 _ECHO_SIMILARITY = 0.9
+_CLAUSE_END = re.compile(r"[.,;:!?।—–\n]+|\s-\s")
 
 
 def _letters(text: str) -> str:
@@ -42,25 +43,26 @@ def drop_echo(draft: str, customer_message: str) -> str:
     """Remove an opening that repeats the customer's message.
 
     Small models often restate romanized messages (Hinglish, Banglish) before
-    replying. The repeat is removed whether it fills the first line or runs
-    into the reply on the same line.
+    replying, sometimes with a word respelled (``geche`` as ``gese``). Each
+    opening up to a punctuation mark or line break is compared with the
+    customer's message, and the closest near-copy is cut at that boundary.
     """
     target = _letters(customer_message)
     if len(target) < _MIN_ECHO_CHARS:
         return draft
-    first_line, _, rest = draft.partition("\n")
-    if SequenceMatcher(None, _letters(first_line), target).ratio() >= _ECHO_SIMILARITY:
-        return rest.strip()
-    if not _letters(draft).startswith(target):
+    ends = [match.end() for match in _CLAUSE_END.finditer(draft)] + [len(draft)]
+    best_ratio, best_end = 0.0, 0
+    for end in ends:
+        opening = _letters(draft[:end])
+        if len(opening) > 1.3 * len(target):
+            break
+        ratio = SequenceMatcher(None, opening, target, autojunk=False).ratio()
+        if ratio > best_ratio:
+            best_ratio, best_end = ratio, end
+    if best_ratio < _ECHO_SIMILARITY:
         return draft
-    kept = 0
-    for position, character in enumerate(draft):
-        if unicodedata.category(character)[0] in "LMN":
-            kept += 1
-            if kept == len(target):
-                remainder = draft[position + 1:].lstrip(" \t\r\n.,;:!?-–—")
-                return remainder[:1].upper() + remainder[1:]
-    return ""
+    remainder = draft[best_end:].lstrip(" \t\r\n.,;:!?-–—।")
+    return remainder[:1].upper() + remainder[1:]
 
 
 def generate_draft(

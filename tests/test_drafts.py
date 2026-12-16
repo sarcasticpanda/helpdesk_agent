@@ -191,6 +191,8 @@ def test_openai_hosted_requests_keep_the_default_temperature(monkeypatch):
     ("mera account hack ho gaya, koi aur login kar raha hai. please help jaldi \u2014 thanks for writing. Order number?",
      "Thanks for writing. Order number?"),
     ("Aapka account secure karne mein hum madad karenge.", "Aapka account secure karne mein hum madad karenge."),
+    ("Mera account hack ho gaya, koi aur login kar raha hai. Hum turant check karenge. Naya device dikha?",
+     "Mera account hack ho gaya, koi aur login kar raha hai. Hum turant check karenge. Naya device dikha?"),
 ])
 def test_reply_that_repeats_the_customer_is_trimmed(monkeypatch, content, expected):
     customer = {"author": "customer", "body": "mera account hack ho gaya, koi aur login kar raha hai. please help jaldi"}
@@ -216,3 +218,10 @@ def test_out_of_memory_on_the_model_server_gets_a_plain_message(monkeypatch):
     with pytest.raises(drafts.DraftError) as raised:
         drafts.generate_draft([CUSTOMER_TURN], "en", "latin", endpoint=LOCAL_ENDPOINT, model="m", provider="ollama")
     assert "enough memory" in str(raised.value) and "979935744" not in str(raised.value)
+
+
+def test_respelled_echo_from_a_real_banglish_draft_is_trimmed():
+    customer = "amar payment hoye geche kintu order confirm hoyni, taka kete niyeche"
+    draft = ("Amar payment hoye gese kintu order confirm hoyni, taka kete niyeche\u2014thanks for sharing. "
+             "Could you please confirm your order number?")
+    assert drafts.drop_echo(draft, customer) == "Thanks for sharing. Could you please confirm your order number?"
