@@ -59,17 +59,17 @@ Each line of the setup file holds a username and its password.
 
 ## Enable model drafts
 
-The default text model is `qwen3:4b`. If [Ollama](https://ollama.com/) already runs on your computer, pull the model before trying Generate draft:
+The default text model is `qwen3:4b-instruct`, the 4B Qwen3 model without a reasoning phase (about 2.5 GB). If [Ollama](https://ollama.com/) already runs on your computer, pull the model before trying Generate draft:
 
 ```sh
-ollama pull qwen3:4b
+ollama pull qwen3:4b-instruct
 ```
 
 Docker’s default model URL points to the host. Alternatively, run Ollama with Compose and point the app to the model container:
 
 ```sh
 docker compose --profile local-model up -d ollama
-docker compose exec ollama ollama pull qwen3:4b
+docker compose exec ollama ollama pull qwen3:4b-instruct
 ```
 
 Set `HELPDESK_MODEL_ENDPOINT=http://ollama:11434/v1/chat/completions` in a local `.env` file and then run `docker compose --profile local-model up -d --build --wait`. For native Python, copy `settings.example.toml` to `settings.toml`, edit the URL, model, and timeout, and restart. An OpenAI-compatible hosted endpoint can use the same settings. Pass provider credentials through `HELPDESK_MODEL_API_KEY` in the environment.

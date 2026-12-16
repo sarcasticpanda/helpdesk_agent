@@ -18,7 +18,7 @@ class Settings:
     seed_samples: bool = True
     secure_cookies: bool = False
     drafts_endpoint: str = "http://127.0.0.1:11434/v1/chat/completions"
-    drafts_model: str = "qwen3:4b"
+    drafts_model: str = "qwen3:4b-instruct"
     drafts_timeout: float = 45
     drafts_api_key: str | None = None
     drafts_provider: str = "auto"

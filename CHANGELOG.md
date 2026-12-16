@@ -12,6 +12,8 @@
 - Added numbered database migrations that upgrade an existing database on start, and the `security_lead` and `account_agent` sample accounts.
 - Added database triggers that refuse resolving with a pending approval, assignees outside the owning team, approvals decided twice or by their requester, and changes that would demote the owner.
 - Added request logging with request ids, a logged error page for unexpected failures, HTML error pages for malformed and oversized requests, and the schema version in `/health`.
+- Changed the default draft model to `qwen3:4b-instruct` and send Ollama requests through its native chat API with a 4,096-token context, so drafts no longer fail with an 8 GB out-of-memory error. Hindi and Bangla drafts in native script are no longer cut off.
+- Drafts no longer state refund periods, timelines, or fees that the thread does not mention, and a reply that opens by repeating the customer's message is trimmed.
 - Fixed 27 defects found by a multi-agent QA sweep and confirmed by independent verification, including withdrawn approvals that kept access, notifications about tickets a person could no longer open, a race between parallel migrations, and crashes on oversized ids.
 
 ## 0.1.0 — development build

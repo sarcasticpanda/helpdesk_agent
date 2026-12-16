@@ -2,6 +2,8 @@
 
 import json
 import re
+import unicodedata
+from difflib import SequenceMatcher
 from urllib.parse import urlsplit
 
 import httpx
@@ -22,7 +24,42 @@ _PUBLIC_AUTHORS = {"customer": "customer", "agent": "staff", "admin": "staff", "
 _MAX_TURNS = 8
 _MAX_TURN_CHARS = 3_000
 _MAX_DRAFT_CHARS = 2_000
+# Devanagari and Bengali take several tokens per word, so 80 words can need about 500 tokens.
+_MAX_REPLY_TOKENS = 700
+_TEMPERATURE = 0.3
 _LEADING_REASONING = re.compile(r"^(?:\s*<think>.*?</think>)+\s*", re.IGNORECASE | re.DOTALL)
+_MIN_ECHO_CHARS = 12
+_ECHO_SIMILARITY = 0.9
+
+
+def _letters(text: str) -> str:
+    """Letters, marks, and digits only, case-folded, for comparing wording."""
+    return "".join(c for c in text.casefold() if unicodedata.category(c)[0] in "LMN")
+
+
+def drop_echo(draft: str, customer_message: str) -> str:
+    """Remove an opening that repeats the customer's message.
+
+    Small models often restate romanized messages (Hinglish, Banglish) before
+    replying. The repeat is removed whether it fills the first line or runs
+    into the reply on the same line.
+    """
+    target = _letters(customer_message)
+    if len(target) < _MIN_ECHO_CHARS:
+        return draft
+    first_line, _, rest = draft.partition("\n")
+    if SequenceMatcher(None, _letters(first_line), target).ratio() >= _ECHO_SIMILARITY:
+        return rest.strip()
+    if not _letters(draft).startswith(target):
+        return draft
+    kept = 0
+    for position, character in enumerate(draft):
+        if unicodedata.category(character)[0] in "LMN":
+            kept += 1
+            if kept == len(target):
+                remainder = draft[position + 1:].lstrip(" \t\r\n.,;:!?-–—")
+                return remainder[:1].upper() + remainder[1:]
+    return ""
 
 
 def generate_draft(
@@ -72,7 +109,9 @@ def generate_draft(
         "Acknowledge the issue and offer a safe next step, or ask one focused question if details are missing. "
         "Never ask for passwords, verification codes, or full payment details. "
         "Do not invent facts, links, policies, completed actions, or promises. "
-        "Return only the reply in plain text, in at most three short paragraphs."
+        "Do not state timelines, refund periods, or fees unless the thread states them. "
+        "Do not repeat the customer's message back to them. "
+        "Return only the reply in plain text, at most 80 words in two short paragraphs."
     )
 
     try:
@@ -85,18 +124,27 @@ def generate_draft(
 
     messages = [
         {"role": "system", "content": prompt},
-        {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
+        {"role": "user", "content": (
+            "Public thread, oldest first, as JSON data:\n"
+            f"{json.dumps(context, ensure_ascii=False)}\n\n"
+            "Write the staff reply to the latest customer message."
+        )},
     ]
     native = provider == "ollama" or (provider == "auto" and (endpoint_url.port == 11434 or hostname.startswith("ollama")))
     if native:
         url = f"{endpoint_url.scheme}://{endpoint_url.netloc}/api/chat"
-        request = {"model": model, "messages": messages, "stream": False,
-                   "options": {"num_ctx": context_tokens, "num_predict": 400}}
+        # keep_alive avoids reloading the model for every draft on servers that unload it at once.
+        request = {"model": model, "messages": messages, "stream": False, "keep_alive": "15m",
+                   "options": {"num_ctx": context_tokens, "num_predict": _MAX_REPLY_TOKENS,
+                               "temperature": _TEMPERATURE}}
     else:
         url = endpoint
         # OpenAI uses a different cap field from Ollama and many compatible providers.
         token_limit = "max_completion_tokens" if hostname == "api.openai.com" else "max_tokens"
-        request = {"model": model, "messages": messages, "stream": False, token_limit: 600 if hostname == "api.openai.com" else 400}
+        request = {"model": model, "messages": messages, "stream": False, token_limit: _MAX_REPLY_TOKENS}
+        if hostname != "api.openai.com":
+            # OpenAI reasoning models reject any temperature other than the default.
+            request["temperature"] = _TEMPERATURE
         if model.startswith(("qwen3:", "qwen3.5:")):
             # Ollama accepts this for thinking-capable Qwen models with Ollama tags.
             request["reasoning_effort"] = "none"
@@ -132,7 +180,7 @@ def generate_draft(
     if not isinstance(content, str) or finish_reason in ("length", "content_filter", "tool_calls", "function_call"):
         raise DraftError("The draft model did not return a complete reply. You can write the reply manually.")
 
-    draft = _LEADING_REASONING.sub("", content).strip()
+    draft = drop_echo(_LEADING_REASONING.sub("", content).strip(), public_turns[last_customer_index]["body"])
     if not draft or "<think>" in draft.lower() or "</think>" in draft.lower() or len(draft) > _MAX_DRAFT_CHARS:
         raise DraftError("The draft model did not return a usable reply. You can write the reply manually.")
     return draft

@@ -6,7 +6,7 @@ services:
     environment:
       HELPDESK_DATABASE: /runtime/helpdesk.db
       HELPDESK_MODEL_ENDPOINT: ${HELPDESK_MODEL_ENDPOINT:-http://host.docker.internal:11434/v1/chat/completions}
-      HELPDESK_MODEL: ${HELPDESK_MODEL:-qwen3:4b}
+      HELPDESK_MODEL: ${HELPDESK_MODEL:-qwen3:4b-instruct}
       HELPDESK_MODEL_API_KEY: ${HELPDESK_MODEL_API_KEY:-}
       HELPDESK_MODEL_TIMEOUT: ${HELPDESK_MODEL_TIMEOUT:-45}
       HELPDESK_MODEL_PROVIDER: ${HELPDESK_MODEL_PROVIDER:-auto}
@@ -29,7 +29,7 @@ services:
       start_period: 45s
 
   # Start with `docker compose --profile local-model up -d ollama` and prepare
-  # weights explicitly with `docker compose exec ollama ollama pull qwen3:4b`.
+  # weights explicitly with `docker compose exec ollama ollama pull qwen3:4b-instruct`.
   # Set HELPDESK_MODEL_ENDPOINT=http://ollama:11434/v1/chat/completions for helpdesk.
   ollama:
     image: ollama/ollama:0.30.6@sha256:fbaaecc6c632a73c2b4ca25ef52dbee0b68d07783fcb850f916404c004040f90

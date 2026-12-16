@@ -24,6 +24,11 @@ def _mock_provider(monkeypatch, *, document=None, status=200, raw=None):
     return calls
 
 
+def _thread(request):
+    """The JSON thread sits on the second line of the user message."""
+    return json.loads(request["messages"][1]["content"].splitlines()[1])
+
+
 def _completion(content, finish_reason="stop"):
     return {"choices": [{"message": {"content": content}, "finish_reason": finish_reason}]}
 
@@ -51,7 +56,7 @@ def test_local_provider_receives_public_context_and_returns_only_the_reply(monke
     assert body["max_tokens"] > 0
     assert "Bangla (Bengali)" in body["messages"][0]["content"]
     assert "script mix" in body["messages"][0]["content"]
-    assert json.loads(body["messages"][1]["content"]) == [
+    assert _thread(body) == [
         CUSTOMER_TURN,
         {"author": "staff", "body": "Thanks for the details."},
     ]
@@ -95,7 +100,7 @@ def test_keeps_customer_context_when_many_staff_messages_follow(monkeypatch):
 
     drafts.generate_draft(thread, "bn", "bengali", endpoint=LOCAL_ENDPOINT, model="example-model")
 
-    context = json.loads(calls[0][1]["messages"][1]["content"])
+    context = _thread(calls[0][1])
     assert len(context) == 8
     assert context[0] == CUSTOMER_TURN
     assert context[-1] == {"author": "staff", "body": "Reply 19"}
@@ -159,7 +164,8 @@ def test_ollama_uses_native_chat_with_a_capped_context(monkeypatch, provider, en
                                   provider=provider, context_tokens=2048)
     url, request, _, _ = calls[0]
     assert reply == "Aapki report mil gayi hai."
-    assert url.endswith("/api/chat") and request["options"] == {"num_ctx": 2048, "num_predict": 400}
+    assert url.endswith("/api/chat") and request["options"]["num_ctx"] == 2048
+    assert request["options"]["num_predict"] >= 600 and request["keep_alive"]
     assert "reasoning_effort" not in request
 
 
@@ -167,3 +173,38 @@ def test_cut_off_ollama_reply_is_rejected(monkeypatch):
     _mock_provider(monkeypatch, document={"message": {"content": "Okay, let me think about"}, "done_reason": "length"})
     with pytest.raises(drafts.DraftError, match="complete reply"):
         drafts.generate_draft([CUSTOMER_TURN], "bn", "mixed", endpoint=LOCAL_ENDPOINT, model="qwen3:4b", provider="ollama")
+
+
+def test_openai_hosted_requests_keep_the_default_temperature(monkeypatch):
+    calls = _mock_provider(monkeypatch, document=_completion("Reply text."))
+    drafts.generate_draft([CUSTOMER_TURN], "en", "latin", endpoint="https://api.openai.com/v1/chat/completions",
+                          model="example-model", api_key="test-key")
+    local = _mock_provider(monkeypatch, document=_completion("Reply text."))
+    drafts.generate_draft([CUSTOMER_TURN], "en", "latin", endpoint=LOCAL_ENDPOINT, model="example-model")
+    assert "temperature" not in calls[0][1]
+    assert 0 < local[0][1]["temperature"] < 1
+
+
+@pytest.mark.parametrize("content, expected", [
+    ("Mera account hack ho gaya hai, koi aur login kar raha hai. Please help jaldi.\n\nKya aapne naya device dekha?",
+     "Kya aapne naya device dekha?"),
+    ("mera account hack ho gaya, koi aur login kar raha hai. please help jaldi \u2014 thanks for writing. Order number?",
+     "Thanks for writing. Order number?"),
+    ("Aapka account secure karne mein hum madad karenge.", "Aapka account secure karne mein hum madad karenge."),
+])
+def test_reply_that_repeats_the_customer_is_trimmed(monkeypatch, content, expected):
+    customer = {"author": "customer", "body": "mera account hack ho gaya, koi aur login kar raha hai. please help jaldi"}
+    _mock_provider(monkeypatch, document={"message": {"content": content}, "done_reason": "stop"})
+    assert drafts.generate_draft([customer], "hi", "latin", endpoint=LOCAL_ENDPOINT, model="m", provider="ollama") == expected
+
+
+def test_reply_that_only_repeats_the_customer_is_rejected(monkeypatch):
+    customer = {"author": "customer", "body": "amar payment hoye geche kintu order confirm hoyni"}
+    _mock_provider(monkeypatch, document={"message": {"content": "Amar payment hoye geche kintu order confirm hoyni."},
+                                          "done_reason": "stop"})
+    with pytest.raises(drafts.DraftError, match="usable reply"):
+        drafts.generate_draft([customer], "bn", "latin", endpoint=LOCAL_ENDPOINT, model="m", provider="ollama")
+
+
+def test_short_customer_messages_are_not_treated_as_echoes():
+    assert drafts.drop_echo("Help please. We can look into it.", "Help please") == "Help please. We can look into it."

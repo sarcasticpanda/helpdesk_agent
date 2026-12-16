@@ -20,9 +20,21 @@ Deskline is a responsive web application. Windows, macOS, Linux, iOS, and Androi
 | Language detection | `py3langid` supplies a generic signal. A CPU classifier combines local character patterns and script evidence | IndicLID’s Roman and native models if independent mixed-language tests show a gap |
 | Category and urgency | Separate CPU logistic regression models trained on character and word n-grams. Report all scores independently | Compare a frozen multilingual encoder such as `multilingual-e5-small` on fresh labelled tickets before adding its runtime and weights |
 | Security routing | A tested application policy recognises explicit compromise or ransomware reports before ordinary routing rules | Extend the policy from reviewed failure cases and validate benign and negated wording |
-| Editable agent replies | `qwen3:4b` through a local Ollama OpenAI-compatible endpoint | Test a configured hosted model on the same transcripts and speaker-reviewed rubric if CPU latency or reply quality misses the target |
+| Editable agent replies | `qwen3:4b-instruct` through Ollama's native chat API with a 4,096-token context | Test a configured hosted model on the same transcripts and speaker-reviewed rubric if CPU latency or reply quality misses the target |
 
 [Unicode script properties](https://unicode.org/reports/tr24/) · [py3langid](https://pypi.org/project/py3langid/) · [TF–IDF features](https://scikit-learn.org/stable/modules/generated/sklearn.feature_extraction.text.TfidfVectorizer.html) · [IndicLID](https://github.com/ai4bharat/indiclid) · [Multilingual E5](https://huggingface.co/intfloat/multilingual-e5-small) · [Qwen3](https://qwenlm.github.io/blog/qwen3/) · [Ollama Qwen3 4B](https://ollama.com/library/qwen3:4b)
+
+## Local draft check
+
+On 16 December 2026 the drafts were tried on one laptop (Ollama 0.33.1, CPU, about 17 output tokens per second) with one customer message in each writing form. Five messages is a smoke test, not a quality score. The Hindi and Bangla wording still needs the native-speaker review planned for Day 5.
+
+1. Ollama's OpenAI-compatible endpoint ignores `num_ctx`, so the model reserved its full context and failed with an 8 GB out-of-memory error. The app now calls the native `/api/chat` API with `num_ctx` 4096 and `keep_alive` 15 minutes. Before this, each draft also spent about 12 seconds reloading the model.
+2. The `qwen3:4b` tag is a reasoning model. It wrote its reasoning into the reply and hit the token limit, so the default is now `qwen3:4b-instruct`.
+3. Hindi and Bangla in native script use several tokens per word, and 400 tokens cut those replies off. The cap is now 700 tokens with an 80-word reply limit. All five forms then finished in 5–21 seconds, under the 45-second timeout.
+4. The first English draft promised a refund period that the thread never mentioned. A rule against stating timelines, refund periods, or fees, plus temperature 0.3, removed it in the later rounds. Some drafts still offered actions the team had not taken, which is why every draft stays editable and is never sent automatically.
+5. Hinglish and Banglish drafts often began by repeating the customer's message. The app now removes a repeated opening, and rejects a draft that is only a repeat. After the repeat, Hinglish and Banglish replies were usually in English. The advice was sensible, but it was not in the customer's form. Telling the model to stay in romanized Hindi or Bangla made the output worse, so that instruction was not kept.
+
+A larger or hosted model is the next comparison for romanized Bangla, measured on the same messages during the 20-draft speaker review described in [Requirements](REQUIREMENTS.md).
 
 ## Messy and mixed-language messages
 
