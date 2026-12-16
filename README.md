@@ -34,6 +34,8 @@ Open `http://127.0.0.1:8000` in a browser. The first start applies the database 
 docker compose exec helpdesk cat /runtime/staff-setup.txt
 ```
 
+In Git Bash on Windows, put `MSYS_NO_PATHCONV=1 ` in front of that command, otherwise Git Bash rewrites `/runtime/...` into a Windows path and the file is not found.
+
 ### Native Python
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run:
@@ -71,6 +73,8 @@ docker compose exec ollama ollama pull qwen3:4b
 ```
 
 Set `HELPDESK_MODEL_ENDPOINT=http://ollama:11434/v1/chat/completions` in a local `.env` file and then run `docker compose --profile local-model up -d --build --wait`. For native Python, copy `settings.example.toml` to `settings.toml`, edit the URL, model, and timeout, and restart. An OpenAI-compatible hosted endpoint can use the same settings. Pass provider credentials through `HELPDESK_MODEL_API_KEY` in the environment.
+
+When the endpoint is Ollama (port 11434 or a host named `ollama`), the app calls Ollama's native chat API so it can cap the context window at 4,096 tokens. Without that cap, Ollama reserves the model's full context and a 4B model can need more than 8 GB of memory. Change the cap with `context_tokens` in `settings.toml` or `HELPDESK_MODEL_CONTEXT`. Set `provider` (or `HELPDESK_MODEL_PROVIDER`) to `ollama` or `openai` to choose the API yourself instead of the default `auto`.
 
 ## Use the helpdesk
 

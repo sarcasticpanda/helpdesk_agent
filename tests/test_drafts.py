@@ -146,3 +146,24 @@ def test_unusable_provider_results_raise_draft_error(monkeypatch, document):
 
     with pytest.raises(drafts.DraftError, match="write the reply manually"):
         drafts.generate_draft([CUSTOMER_TURN], "bn", "mixed", endpoint=LOCAL_ENDPOINT, model="example-model")
+
+
+@pytest.mark.parametrize("provider, endpoint", [
+    ("ollama", "http://ollama:11434/v1/chat/completions"),
+    ("auto", LOCAL_ENDPOINT),
+    ("auto", "http://ollama:8080/v1/chat/completions"),
+])
+def test_ollama_uses_native_chat_with_a_capped_context(monkeypatch, provider, endpoint):
+    calls = _mock_provider(monkeypatch, document={"message": {"content": "Aapki report mil gayi hai."}, "done_reason": "stop"})
+    reply = drafts.generate_draft([CUSTOMER_TURN], "hi", "latin", endpoint=endpoint, model="qwen3:4b-instruct",
+                                  provider=provider, context_tokens=2048)
+    url, request, _, _ = calls[0]
+    assert reply == "Aapki report mil gayi hai."
+    assert url.endswith("/api/chat") and request["options"] == {"num_ctx": 2048, "num_predict": 400}
+    assert "reasoning_effort" not in request
+
+
+def test_cut_off_ollama_reply_is_rejected(monkeypatch):
+    _mock_provider(monkeypatch, document={"message": {"content": "Okay, let me think about"}, "done_reason": "length"})
+    with pytest.raises(drafts.DraftError, match="complete reply"):
+        drafts.generate_draft([CUSTOMER_TURN], "bn", "mixed", endpoint=LOCAL_ENDPOINT, model="qwen3:4b", provider="ollama")

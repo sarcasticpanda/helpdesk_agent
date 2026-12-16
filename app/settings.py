@@ -21,6 +21,8 @@ class Settings:
     drafts_model: str = "qwen3:4b"
     drafts_timeout: float = 45
     drafts_api_key: str | None = None
+    drafts_provider: str = "auto"
+    drafts_context_tokens: int = 4096
 
     @classmethod
     def load(cls) -> "Settings":
@@ -39,4 +41,6 @@ class Settings:
             drafts_model=os.getenv("HELPDESK_MODEL", drafts.get("model", default.drafts_model)),
             drafts_timeout=float(os.getenv("HELPDESK_MODEL_TIMEOUT", str(drafts.get("timeout_seconds", default.drafts_timeout)))),
             drafts_api_key=os.getenv("HELPDESK_MODEL_API_KEY"),
+            drafts_provider=os.getenv("HELPDESK_MODEL_PROVIDER", drafts.get("provider", default.drafts_provider)),
+            drafts_context_tokens=int(os.getenv("HELPDESK_MODEL_CONTEXT", str(drafts.get("context_tokens", default.drafts_context_tokens)))),
         )
