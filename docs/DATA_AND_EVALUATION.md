@@ -35,6 +35,16 @@ For each metric, divide the number of predictions matching the gold label by the
 
 Use the same table layout for each evaluation split. Include the overall 95% sample language target and actual score once measured, with the Hindi and Bangla native-script and romanised results visible. Leave percentage claims out of the README until the evaluator produces them.
 
+## Changes tried after the first test measurement
+
+On 16 December 2026 we looked for ways to raise held-out category and urgency accuracy, without reading the test split while choosing.
+
+1. In the held-out data, every urgency phrase is new and every scenario is new. Plain grouped cross-validation leaked the phrases between folds and scored urgency at 100%, so we used a 3×3 cross-validation over the 480 training and validation rows that holds out a third of the scenarios and a third of the urgency phrases together.
+2. Changing the regularisation strength (C from 2 to 128), the n-gram ranges, character-only or word-only features, a doubled subject, or body-only urgency text moved accuracy by at most about 2 points (category about 55%, urgency about 60%). Training on more scenarios helped more: category went from 45.8% to 55.2% to 58.3% as the training share grew from about 25% to 44% to 56% of the rows.
+3. We then trained the shipped model on training and validation rows and measured the test split once. Category fell from 93/120 to 84/120 and urgency from 76/120 to 68/120, so the change was reverted. The published scores are still the original train-only measurement.
+
+The test split has now been used twice, so it is no longer a clean estimate for further tuning. The next real improvement needs more varied training tickets, such as more scenarios and more ways of saying how urgent something is, plus a regenerated holdout to measure it.
+
 ## Operational reports
 
 - Count tickets by their current effective language and category for a selected intake date range. Include an Uncertain group when a label is unresolved.
