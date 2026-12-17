@@ -17,7 +17,7 @@ from ..errors import Invalid
 from ..labels import LABELS, LANGUAGES, QUEUES, STATUSES
 from ..teams import (
     COLLABORATE, WORK, approvals, assign, awaiting_condition, can_assign_others, can_decide, customer_history,
-    decide_approval, load_ticket, pending_approval_teams, request_approval, require_work, share_with_team,
+    decide_approval, load_for_withdrawal, load_ticket, pending_approval_teams, request_approval, require_work, share_with_team,
     shared_condition, shared_teams, staff_name, team_roster, ticket_access, visible_condition, withdraw_approval,
 )
 from ..tickets import SettingsChange, append_message, renew_access_link, settings_version, thread, update_settings
@@ -44,6 +44,18 @@ def view_condition(staff: dict, view: str) -> tuple[str, tuple]:
     if view == "approvals":
         return awaiting_condition(staff)
     return "1 = 1", ()
+
+
+def moved_away(db, staff: dict, reference: str) -> bool:
+    """True when this person moved the ticket to a team they're not in.
+
+    The moved notice comes from the query string, so it's checked against the
+    ticket's history. That also stops it from confirming another team's ticket exists.
+    """
+    ticket = db.execute("SELECT * FROM tickets WHERE reference = ?", (reference,)).fetchone()
+    return bool(ticket) and ticket_access(db, staff, ticket) is None and db.execute(
+        "SELECT 1 FROM audit_events WHERE ticket_id = ? AND user_id = ? AND event = 'Queue changed'", (ticket["id"], staff["id"]),
+    ).fetchone() is not None
 
 
 @router.get("/staff/queues")
@@ -79,9 +91,10 @@ def queues_page(request: Request, queue: str = "", status: str = "", search: str
             "LIMIT ? OFFSET ?",
             (*values, PAGE_SIZE + 1, (page_no - 1) * PAGE_SIZE),
         ).fetchall()
+        moved = moved if moved and moved_away(db, staff, moved) else ""
     return page(request, "queues.html", tickets=result[:PAGE_SIZE], counts=counts, view_counts=view_counts, views=VIEWS,
                 team_queues=team_queues, active_queue=queue, active_status=status, active_view=view, search=search,
-                page_no=page_no, has_next=len(result) > PAGE_SIZE, moved=moved if moved.startswith("HD-") else "")
+                page_no=page_no, has_next=len(result) > PAGE_SIZE, moved=moved)
 
 
 # Ticket page ----------------------------------------------------------------
@@ -161,7 +174,8 @@ async def draft_reply(request: Request, reference: str):
         )
     except DraftError as exc:
         return ticket_page(request, reference, error=str(exc), composer=composer)
-    return ticket_page(request, reference, composer=draft)
+    # Keep whatever the agent already typed and add the draft below it.
+    return ticket_page(request, reference, composer=f"{composer}\n\n{draft}" if composer else draft)
 
 
 @router.post("/staff/tickets/{reference}/settings")
@@ -250,10 +264,19 @@ async def ask_approval(request: Request, reference: str):
 
 @router.post("/staff/tickets/{reference}/approvals/{approval_id}")
 async def answer_approval(request: Request, reference: str, approval_id: int):
-    def action(db, staff, ticket, form):
-        decision = form_text(form, "decision")
-        if decision == "withdraw":
-            withdraw_approval(db, staff, ticket, approval_id)
-        else:
-            decide_approval(db, staff, ticket, approval_id, decision, form_text(form, "note"))
-    return await team_action(request, reference, "decided", action)
+    staff, form = await staff_form(request)
+    decision = form_text(form, "decision")
+    try:
+        with database(request).connect(write=True) as db:
+            staff = acting_staff(db, staff)
+            if decision == "withdraw":
+                ticket = load_for_withdrawal(db, staff, reference, approval_id)
+                withdraw_approval(db, staff, ticket, approval_id)
+            else:
+                ticket, _ = load_ticket(db, staff, reference, COLLABORATE)
+                decide_approval(db, staff, ticket, approval_id, decision, form_text(form, "note"))
+            still_visible = ticket_access(db, staff, ticket) is not None
+    except Invalid as exc:
+        return ticket_page(request, reference, error=str(exc))
+    # A requester who has left the owning team can't open the ticket once their request is withdrawn.
+    return back_to(reference, "decided") if still_visible else RedirectResponse("/staff/queues", 303)

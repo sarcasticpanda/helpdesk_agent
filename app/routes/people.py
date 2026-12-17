@@ -20,7 +20,7 @@ def team_choices(form) -> dict[str, str]:
     return {key[len("team_"):]: form_text(form, key) for key in form.keys() if key.startswith("team_")}
 
 
-def people_page(request: Request, *, error=None, saved=None, issued=None):
+def people_page(request: Request, *, error=None, saved=None, issued=None, unled=()):
     staff = require_staff(request)
     with database(request).connect() as db:
         people = directory(db)
@@ -29,8 +29,16 @@ def people_page(request: Request, *, error=None, saved=None, issued=None):
     candidates = {team: sorted((person for person in people if person["active"] and team not in person["teams"]),
                                key=lambda person: (person["role"] == "admin", person["name"].lower())) for team in TEAMS}
     manages = set(TEAMS) if staff["role"] == "admin" else {team for team, role in staff["teams"].items() if role == "lead"}
+    # Checked against the rosters, so a crafted link can't show a false warning.
+    leaderless = [team for team in TEAMS if team in unled and all(member["role"] != "lead" for member in rosters[team])]
     return page(request, "people.html", status=422 if error else 200, people=people, rosters=rosters, roles=ROLES,
-                candidates=candidates, error=error, saved=saved, issued=issued, manages=manages)
+                candidates=candidates, error=error, saved=saved, issued=issued, manages=manages, leaderless=leaderless)
+
+
+def saved_redirect(saved: str, unled: list[str], anchor: str = "") -> RedirectResponse:
+    """Back to the directory with the saved notice, naming any team the change left without a lead."""
+    warning = f"&unled={','.join(unled)}" if unled else ""
+    return RedirectResponse(f"/staff/people?saved={saved}{warning}{anchor}", 303)
 
 
 async def people_action(request: Request, action, *, max_fields: int = 16):
@@ -51,8 +59,8 @@ async def people_action(request: Request, action, *, max_fields: int = 16):
 
 
 @router.get("/staff/people")
-def people_directory(request: Request, saved: str = ""):
-    return people_page(request, saved=SAVED.get(saved))
+def people_directory(request: Request, saved: str = "", unled: str = ""):
+    return people_page(request, saved=SAVED.get(saved), unled=unled.split(","))
 
 
 @router.post("/staff/people")
@@ -70,11 +78,11 @@ async def add_person(request: Request):
 @router.post("/staff/people/{user_id}")
 async def edit_person(request: Request, user_id: int):
     def action(db, staff, form):
-        update_person(db, staff, user_id, form_text(form, "display_name"), form_text(form, "role"),
-                      form_text(form, "active") == "on", team_choices(form))
+        return update_person(db, staff, user_id, form_text(form, "display_name"), form_text(form, "role"),
+                             form_text(form, "active") == "on", team_choices(form))
 
-    _, failure = await people_action(request, action, max_fields=24)
-    return failure or RedirectResponse("/staff/people?saved=person", 303)
+    unled, failure = await people_action(request, action, max_fields=24)
+    return failure or saved_redirect("person", unled)
 
 
 @router.post("/staff/people/{user_id}/password")
@@ -94,10 +102,10 @@ async def edit_membership(request: Request, team: str):
         user_id = form_int(form, "user_id")
         if user_id is None:
             raise Invalid("Choose a person.")
-        set_membership(db, staff, team, user_id, form_text(form, "role") or None)
+        return set_membership(db, staff, team, user_id, form_text(form, "role") or None)
 
-    _, failure = await people_action(request, action)
-    return failure or RedirectResponse(f"/staff/people?saved=team#team-{team}", 303)
+    unled, failure = await people_action(request, action)
+    return failure or saved_redirect("team", unled, f"#team-{team}")
 
 
 @router.get("/staff/notifications")

@@ -94,12 +94,13 @@
                     {{ keep(('status', 'language', 'script', 'category', 'urgency')) }}
                     <label>Send to<select name="queue" required><option value="">Choose a team</option>{% for key, name in queues.items() if key != ticket.queue %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></label>
                     <label>Was the first route right?
-                        <select name="review_queue">
-                            <option value="" {% if ticket.queue == ticket.initial_queue %}selected{% endif %}>No, it belonged with the receiving team</option>
+                        <select name="review_queue" required>
+                            <option value="">Choose an answer</option>
                             <option value="handoff" {% if ticket.queue != ticket.initial_queue %}selected{% endif %}>Yes, {{ queues[ticket.initial_queue] }} was right. This is a handoff</option>
+                            <option value="receiving" {% if ticket.queue == ticket.initial_queue == 'triage' %}selected{% endif %}>No, it belonged with the receiving team</option>
                             <optgroup label="No, it should first have gone to">{% for key, name in queues.items() if key != ticket.initial_queue %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</optgroup>
                         </select>
-                        <span class="hint">It first went to {{ queues[ticket.initial_queue] }}. Your answer feeds the routing accuracy report.</span>
+                        <span class="hint">It first went to {{ queues[ticket.initial_queue] }}. A “No” answer is recorded as a routing correction. A handoff doesn’t change the routing accuracy report.</span>
                     </label>
                     <label>Reason for the transfer<textarea name="reason" rows="2" maxlength="400" required></textarea></label>
                     <p class="muted small">The receiving team is notified. {% if ticket.queue == 'triage' %}Triage stops seeing the ticket once it moves.{% else %}The {{ queues[ticket.queue] }} team keeps read access.{% endif %}{% if ticket.assignee_id %} If {{ assignee }} isn’t in that team, the ticket becomes unassigned.{% endif %}</p>

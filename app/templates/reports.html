@@ -4,6 +4,7 @@
 <div class="page-heading"><div><h1>Reports</h1><p class="muted">Ticket volume, routing reviews, and first response times.</p></div></div>
 <form class="surface filters report-filter" method="get" action="/staff/reports">
     <label>Start date<input type="date" name="start" value="{{ start or '' }}"></label><label>End date<input type="date" name="end" value="{{ end or '' }}"></label><button class="button secondary">Apply dates</button><a href="/staff/reports">Clear dates</a>
+    <span class="hint">Dates are in UTC.</span>
 </form>
 <div class="report-grid">
     <section class="surface compact"><h2>Tickets received</h2><p class="metric">{{ result.total }}</p></section>

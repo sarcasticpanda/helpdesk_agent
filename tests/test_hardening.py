@@ -9,12 +9,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import teams
-from app.auth import bootstrap_staff, staff_record
+from app.auth import bootstrap_staff, hashed_password, staff_record
 from app.classification import Classification
 from app.db import Database
 from app.intake import create_ticket, validated_submission
 from app.main import create_app
+from app.people import change_own_password
 from app.settings import Settings
+from app.text import clean_text
 
 
 PASSWORDS = {name: f"test-{name}-password" for name in ("admin", "agent", "security_lead", "account_agent")}
@@ -126,7 +128,7 @@ def test_repeat_import_outside_your_teams_hides_the_queue(desk):
     admin.post("/staff/import", data={"csrf": csrf, "payload": json.dumps({"messages": [row]})})
     member, member_csrf = signed_in(app, "account_agent")
     page = member.post("/staff/import", data={"csrf": member_csrf, "payload": json.dumps({"messages": [row]})}).text
-    assert "Already imported" in page and "HD-" not in page
+    assert "Already imported." in page and "HD-" not in page and "Routed to the" not in page
 
 
 def test_invalid_assignee_is_an_error_not_an_unassign(desk):
@@ -149,6 +151,62 @@ def test_control_characters_are_removed_from_names_and_notes(desk):
         assert db.execute("SELECT display_name FROM staff WHERE username = 'riya'").fetchone()[0] == "Riya"
 
 
+def test_control_characters_are_removed_from_messages_and_imported_rows(desk):
+    app, database, public = desk
+    submitted = public.post("/tickets", data={"email": "c@example.com", "subject": "Login", "body": "hello\x01world\x1b[31m"}, follow_redirects=False)
+    assert submitted.status_code == 303
+    admin, csrf = signed_in(app, "admin")
+    row = {"message_id": "m-ctl", "from": "c@example.com", "subject": "Refund\x01 now", "body": "Line\x1b one"}
+    admin.post("/staff/import", data={"csrf": csrf, "payload": json.dumps({"messages": [row]})})
+    with database.connect() as db:
+        bodies = {row[0] for row in db.execute("SELECT body FROM messages")}
+        subject = db.execute("SELECT subject FROM tickets WHERE external_id = 'm-ctl'").fetchone()[0]
+    assert bodies == {"helloworld[31m", "Line one"} and subject == "Refund now"
+
+
+def test_invisible_and_bidi_characters_are_removed_but_indic_joiners_stay():
+    assert clean_text("‮Secret‬ ​note⁠﻿‎‏⁦x⁩") == "Secret notex"
+    bangla, hindi = "র‍্যাব ক‌্ষ", "क्‍ष"  # ZWJ and ZWNJ change how these words are written
+    assert clean_text(f"{bangla} {hindi}", multiline=True) == f"{bangla} {hindi}"
+
+
+def test_deeply_nested_import_json_is_a_form_error(desk):
+    app, _, _ = desk
+    admin, csrf = signed_in(app, "admin")
+    payload = '{"messages": ' + "[" * 100_000 + "]" * 100_000 + "}"
+    response = admin.post("/staff/import", data={"csrf": csrf, "payload": payload})
+    assert response.status_code == 422 and "valid UTF-8 JSON" in response.text
+
+
+def test_garbled_rule_id_is_refused_instead_of_saving_a_new_rule(desk):
+    app, database, _ = desk
+    admin, csrf = signed_in(app, "admin")
+
+    def rule_counts():
+        with database.connect() as db:
+            return tuple(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] for table in ("share_rules", "routing_rules"))
+
+    before = rule_counts()
+    garbled = (
+        {"action": "share_save", "rule_id": "1x", "category": "billing", "team": "account"},
+        {"action": "save", "rule_id": "2x", "name": "Hindi Billing", "priority": "12", "language": "hi", "queue": "billing"},
+    )
+    for form in garbled:
+        response = admin.post("/staff/routing", data={"csrf": csrf, "enabled": "on", **form})
+        assert response.status_code == 422 and "Choose a valid rule." in response.text
+    assert rule_counts() == before
+
+
+def test_current_password_must_match_exactly_even_past_the_length_limit(desk):
+    _, database, _ = desk
+    agent = staff(database, "agent")
+    real = "Q" * 1023 + "Z"  # the longest allowed password
+    with database.connect(write=True) as db:
+        db.execute("UPDATE staff SET password_hash = ? WHERE id = ?", (hashed_password(real), agent["id"]))
+    with pytest.raises(ValueError, match="current password was incorrect"):
+        act(database, change_own_password, agent, real + "zz", "a-brand-new-password", "a-brand-new-password", "")
+
+
 def test_bogus_team_role_is_rejected_not_ignored(desk):
     app, database, _ = desk
     admin, csrf = signed_in(app, "admin")
@@ -168,7 +226,7 @@ def test_agents_cannot_probe_which_staff_ids_exist(desk):
 def test_customer_link_errors_follow_the_customers_language(desk):
     _, _, public = desk
     response = public.get("/customer/not-a-real-token?lang=hi")
-    assert response.status_code == 404 and "यह निजी टिकट लिंक नहीं मिला।" in response.text
+    assert response.status_code == 404 and "यह टिकट लिंक काम नहीं कर रहा।" in response.text
 
 
 def test_health_reports_schema_and_requests_are_logged(desk, caplog):
@@ -176,7 +234,8 @@ def test_health_reports_schema_and_requests_are_logged(desk, caplog):
     with caplog.at_level(logging.INFO, logger="helpdesk"):
         health = public.get("/health").json()
         public.get("/")
-    assert health["schema_version"] == database.schema_version() >= 3 and health["classifier_ready"]
+    # This app has no sample dataset, so the classifier is not trained and health says so.
+    assert health["schema_version"] == database.schema_version() >= 4 and health["classifier_ready"] is False
     assert any("method=GET path=/ status=200" in record.getMessage() for record in caplog.records)
 
 

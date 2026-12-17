@@ -17,7 +17,8 @@
         <ul class="history">{% for result in results %}<li><strong>Row {{ result.row }}</strong>
             {% if result.error %}<p>{{ result.error }}</p>
             {% elif result.reference %}<p><a href="/staff/tickets/{{ result.reference }}">{{ result.reference }}</a> · {{ queues[result.queue] }} · {% if result.token %}<a href="/customer/{{ result.token }}">Private customer link</a>{% else %}Already imported{% endif %}</p>
-            {% else %}<p>{{ 'Already imported. ' if result.repeat }}Routed to the {{ queues[result.queue] }} team.</p>{% endif %}
+            {% elif result.repeat %}<p>Already imported.</p>
+            {% else %}<p>Routed to the {{ queues[result.queue] }} team.</p>{% endif %}
         </li>{% endfor %}</ul>
     </section>
     {% endif %}

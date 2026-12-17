@@ -74,6 +74,21 @@ def load_ticket(db, staff: dict, reference: str, need: str = WORK):
     return ticket, access
 
 
+def load_for_withdrawal(db, staff: dict, reference: str, approval_id: int):
+    """Fetch a ticket to withdraw an approval request on.
+
+    The requester can withdraw their own pending request even after leaving the
+    team that owns the ticket, so it doesn't wait for an admin. Anyone else needs
+    collaborate access, as for other team actions.
+    """
+    own_request = -2 ** 63 <= approval_id < 2 ** 63 and db.execute(
+        "SELECT t.* FROM tickets t JOIN approvals a ON a.ticket_id = t.id "
+        "WHERE t.reference = ? AND a.id = ? AND a.requested_by = ? AND a.status = 'pending'",
+        (reference, approval_id, staff["id"]),
+    ).fetchone()
+    return own_request or load_ticket(db, staff, reference, COLLABORATE)[0]
+
+
 def require_work(db, staff: dict, ticket) -> None:
     if ticket_access(db, staff, ticket) != WORK:
         raise Forbidden(f"Only the {team_name(ticket['queue'])} can do this.")
@@ -242,6 +257,8 @@ def assign(db, staff: dict, ticket, assignee_id: int | None) -> None:
         taking = assignee_id == staff["id"] and current is None
         releasing = assignee_id is None and current == staff["id"]
         if not (taking or releasing):
+            if assignee_id in (staff["id"], None):  # someone else holds it
+                raise Invalid(f"Already assigned to {staff_name(db, current)}. Ask them or a lead to release it.")
             raise Invalid("Only a team lead or an admin can assign this ticket to someone else.")
     if assignee_id is not None and not is_member(db, assignee_id, ticket["queue"]):
         raise Invalid(f"Choose an active member of the {team_name(ticket['queue'])}.")
@@ -404,21 +421,25 @@ def withdraw_approval(db, staff: dict, ticket, approval_id: int) -> None:
     audit(db, ticket["id"], staff["id"], "Approval withdrawn", team_name(row["team"]))
 
 
-def warn_orphaned_approvals(db, actor_id: int, teams) -> None:
-    """Tell requesters when a team change leaves nobody able to decide their pending request.
+def warn_orphaned_approvals(db, actor_id: int, *, asked=(), owned=(), ticket_id: int | None = None) -> None:
+    """Tell requesters when a change leaves nobody able to decide their pending request.
 
-    The request stays pending so nothing is approved by default. The requester or
-    an admin can withdraw it, or an admin can add a reviewer.
+    Only the requests a change can affect are checked: those addressed to the
+    ``asked`` teams (a reviewer left), those on tickets the ``owned`` teams own (a
+    reviewer joined the owning team, so can't decide), and those on a transferred
+    ticket. Call it after the change, because reviewers are counted from the
+    current teams. The request stays pending so nothing is approved by default.
+    The requester or an admin can withdraw it, or an admin can add a reviewer.
     """
-    for team in set(teams):
-        for row in db.execute(
-            "SELECT a.id, a.ticket_id, a.requested_by, t.queue, t.reference FROM approvals a JOIN tickets t ON t.id = a.ticket_id "
-            "WHERE a.team = ? AND a.status = 'pending'", (team,),
-        ).fetchall():
-            if not eligible_reviewers(db, team, row["queue"], row["requested_by"]):
-                notify(db, [row["requested_by"]], row["ticket_id"],
-                       f"Nobody in the {team_name(team)} can decide your request on {row['reference']} now. Withdraw it or ask an admin to add a reviewer.",
-                       actor_id=actor_id)
+    for row in db.execute(
+        "SELECT a.team, a.ticket_id, a.requested_by, t.queue, t.reference FROM approvals a JOIN tickets t ON t.id = a.ticket_id "
+        f"WHERE a.status = 'pending' AND (a.team IN ({_marks(asked)}) OR t.queue IN ({_marks(owned)}) OR t.id = ?)",
+        (*asked, *owned, ticket_id),
+    ).fetchall():
+        if not eligible_reviewers(db, row["team"], row["queue"], row["requested_by"]):
+            notify(db, [row["requested_by"]], row["ticket_id"],
+                   f"Nobody in the {team_name(row['team'])} can decide your request on {row['reference']} now. Withdraw it or ask an admin to add a reviewer.",
+                   actor_id=actor_id)
 
 
 # Customer context -----------------------------------------------------------

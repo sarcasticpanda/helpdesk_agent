@@ -32,6 +32,14 @@ class Receipt:
     queue: str
 
 
+class ReusedMessageId(Invalid):
+    """An imported message_id that already belongs to a ticket with different content."""
+
+    def __init__(self, queue: str):
+        super().__init__("This message_id already belongs to different content.")
+        self.queue = queue  # lets the importer's view hide the conflict when they can't open that ticket
+
+
 def validated_submission(email, subject, body, source="web", external_id=None) -> Submission:
     if not isinstance(email, str) or len(email.strip()) > 254 or not EMAIL.fullmatch(email.strip()):
         raise Invalid("Enter a valid email address.")
@@ -55,7 +63,7 @@ def create_ticket(database: Database, classifier: Classifier, submission: Submis
             ).fetchone()
             if existing:
                 if (existing["email"], existing["subject"], existing["body"]) != (submission.email, submission.subject, submission.body):
-                    raise Invalid("This message_id already belongs to different content.")
+                    raise ReusedMessageId(existing["queue"])
                 return Receipt(existing["reference"], None, existing["queue"])
         policy = load_policy(db)
         decision = select_route(prediction, submission.subject, submission.body, policy.rules, policy.threshold)

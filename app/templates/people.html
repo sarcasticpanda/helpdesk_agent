@@ -22,7 +22,7 @@
 {% set staff = request.state.staff %}
 {% set is_admin = staff.role == 'admin' %}
 <div class="page-heading"><div><h1>People and teams</h1><p class="muted">{% if is_admin %}Add people, put them in teams, and choose team leads.{% else %}See who works in each team.{% if manages %} You can change members of the teams you lead.{% endif %}{% endif %}</p></div>{% if is_admin %}<a class="button primary" href="#add-person">Add person</a>{% endif %}</div>
-{% if saved %}<p class="notice" role="status">{{ saved }}</p>{% endif %}
+{% if saved %}<p class="notice" role="status">{{ saved }}{% for team in leaderless %} The {{ queues[team] }} team has no lead now. Only admins can manage its members until you appoint one.{% endfor %}</p>{% endif %}
 {% include '_error.html' %}
 {% if issued %}
 <div class="notice credential" role="status">
@@ -44,7 +44,7 @@
                 <li>
                     <span>{{ person.name }}</span>
                     {% if person.role == 'lead' %}<span class="tag">Lead</span>{% endif %}
-                    {% if key in manages and (is_admin or person.role == 'member' or person.id == staff.id) %}
+                    {% if key in manages and (is_admin or person.role == 'member') %}
                     <form method="post" action="/staff/teams/{{ key }}" class="roster-remove">
                         <input type="hidden" name="csrf" value="{{ request.state.csrf }}"><input type="hidden" name="user_id" value="{{ person.id }}"><input type="hidden" name="role" value="">
                         <button class="link-button" aria-label="Remove {{ person.name }} from {{ name }}">Remove</button>

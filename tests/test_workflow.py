@@ -74,9 +74,20 @@ def test_reroute_reply_note_and_report(workspace, monkeypatch):
     assert client.post(staff_url + "/reply", data=data).status_code == 200
     assert client.get(customer_url).text.count("Edited customer response.") == 1
     report = client.get("/staff/reports?start=&end=")
-    assert report.status_code == 200
+    assert report.status_code == 200 and "Dates are in UTC." in report.text
     assert "0 correct · 1 reviewed of 1" in report.text
     assert "1 answered · 0 unanswered" in report.text
+
+
+def test_generated_draft_keeps_what_the_agent_already_typed(workspace, monkeypatch):
+    client, db = workspace
+    _, number = submit(client)
+    with db.connect(write=True) as connection:
+        connection.execute("UPDATE tickets SET language = 'en' WHERE reference = ?", (number,))
+    csrf = sign_in(client)
+    monkeypatch.setattr("app.routes.tickets.generate_draft", lambda turns, language, script, **options: "Draft reply.")
+    page = client.post(f"/staff/tickets/{number}/draft", data={"csrf": csrf, "body": "We refunded you on Monday."}).text
+    assert "We refunded you on Monday.\n\nDraft reply.</textarea>" in page
 
 
 def test_json_partial_failure_is_repeatable_and_staff_csrf_protects(workspace):

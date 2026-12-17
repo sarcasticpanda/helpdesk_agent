@@ -13,7 +13,7 @@ from .auth import digest
 from .errors import Invalid
 from .labels import LABELS, QUEUES, STATUSES
 from .sla import first_response_due, utc_now
-from .teams import pending_approval_teams, team_name, transfer
+from .teams import pending_approval_teams, team_name, transfer, warn_orphaned_approvals
 from .text import clean_text
 
 MAX_MESSAGE = 6000
@@ -82,23 +82,42 @@ class SettingsChange:
     queue: str
     status: str
     labels: dict  # language, script, category, urgency; None means uncertain
-    review_choice: str  # "", "handoff", or a queue key
+    review_choice: str  # "", "handoff", "receiving" (the receiving team should have had it first), or a queue key
     reason: str
     version: str = ""  # settings_version() when the form was rendered; empty skips the check
+
+
+def route_review(ticket, change: SettingsChange, moved: bool) -> str | None:
+    """The queue the agent judged right for the initial route, or None when the save records no review.
+
+    A handoff is an operational transfer and records nothing, and so does a blank
+    answer, except when a ticket leaves Triage, where intake put it: that move is
+    the routing decision.
+    """
+    if change.review_choice in QUEUES:
+        return change.review_choice
+    leaving_triage = ticket["queue"] == ticket["initial_queue"] == "triage"
+    if moved and (change.review_choice == "receiving" or (not change.review_choice and leaving_triage)):
+        return change.queue
+    return None
 
 
 def update_settings(db, staff: dict, ticket, change: SettingsChange) -> None:
     """Apply a queue, status, and label change with its routing review and history.
 
     Moving the queue is a transfer. A transfer or a route review needs a reason.
-    A ticket can't be resolved while another team's approval is pending.
+    A ticket can't be resolved while another team's approval is pending. A save
+    that changes nothing, such as a double-clicked button, is accepted as it is.
     """
     labels = change.labels
+    unchanged = (change.queue, change.status, labels) == (ticket["queue"], ticket["status"], {key: ticket[key] for key in LABELS})
+    if unchanged and change.review_choice not in QUEUES:
+        return
     if change.version and change.version != settings_version(ticket):
         raise Invalid("Someone changed this ticket after you opened it. Check the current values and try again.")
     if change.queue not in QUEUES or change.status not in STATUSES:
         raise Invalid("Choose a valid queue and status.")
-    if change.review_choice and change.review_choice not in QUEUES and change.review_choice != "handoff":
+    if change.review_choice and change.review_choice not in QUEUES and change.review_choice not in ("handoff", "receiving"):
         raise Invalid("Choose a valid route review.")
     if set(labels) != set(LABELS) or not labels["script"] or any(value and value not in LABELS[key] for key, value in labels.items()):
         raise Invalid("Choose valid ticket labels.")
@@ -106,11 +125,12 @@ def update_settings(db, staff: dict, ticket, change: SettingsChange) -> None:
     if len(reason) > MAX_REASON:
         raise Invalid("The reason must fit in 400 characters.")
     moved = change.queue != ticket["queue"]
-    review = change.review_choice if change.review_choice in QUEUES else (change.queue if moved and not change.review_choice else None)
+    review = route_review(ticket, change, moved)
     if (moved or review) and not reason:
         raise Invalid("Enter a reason for the transfer or route review.")
     if change.status == "resolved" and ticket["status"] != "resolved":
-        waiting = pending_approval_teams(db, ticket["id"])
+        # A transfer withdraws the receiving team's request (see transfer), so only other teams hold it up.
+        waiting = [team for team in pending_approval_teams(db, ticket["id"]) if team != change.queue]
         if waiting:
             raise Invalid(f"Wait for the {' and '.join(team_name(team) for team in waiting)} to decide before resolving.")
 
@@ -123,6 +143,8 @@ def update_settings(db, staff: dict, ticket, change: SettingsChange) -> None:
         "UPDATE tickets SET queue = ?, status = ?, language = ?, script = ?, category = ?, urgency = ?, due_at = ? WHERE id = ?",
         (change.queue, change.status, *(labels[key] for key in LABELS), updated_deadline(ticket, labels["urgency"]), ticket["id"]),
     )
+    if moved:
+        warn_orphaned_approvals(db, staff["id"], ticket_id=ticket["id"])
     if review:
         db.execute(
             "INSERT INTO routing_reviews(ticket_id, user_id, expected_queue, reason, created_at) VALUES (?, ?, ?, ?, ?)",

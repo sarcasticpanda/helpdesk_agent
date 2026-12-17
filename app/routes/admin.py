@@ -9,10 +9,11 @@ from starlette.concurrency import run_in_threadpool
 
 from ..audit import audit
 from ..errors import Invalid
-from ..intake import create_ticket, validated_submission
+from ..intake import ReusedMessageId, create_ticket, validated_submission
 from ..reports import summarize
 from ..routing import MATCH_FIELDS, delete_rule, load_policy, save_rule, select_route, set_threshold
 from ..teams import SHARE_RULE_FIELDS, delete_share_rule, save_share_rule, share_rules
+from ..text import clean_text
 from ..web import MAX_UPLOAD_BYTES, acting_staff, database, form_int, form_text, page, require_staff, staff_form
 
 
@@ -27,7 +28,7 @@ def parse_batch(raw: bytes) -> list:
         raise Invalid("Upload a JSON batch smaller than 1.5 MB.")
     try:
         payload = json.loads(raw.decode("utf-8-sig"))
-    except (UnicodeError, json.JSONDecodeError):
+    except (UnicodeError, json.JSONDecodeError, RecursionError):  # RecursionError: nested too deeply to parse
         raise Invalid("Enter or upload valid UTF-8 JSON.") from None
     messages = payload.get("messages") if isinstance(payload, dict) else None
     if not isinstance(messages, list) or not 1 <= len(messages) <= MAX_IMPORT_ROWS:
@@ -57,22 +58,31 @@ async def import_messages(request: Request):
         messages = parse_batch(raw)
     except Invalid as exc:
         return page(request, "import.html", status=422, pasted=paste, results=[], error=str(exc))
+
+    def can_open(queue: str) -> bool:
+        """Only people who can open the routed ticket see its reference, queue, and customer link."""
+        return staff["role"] == "admin" or queue in staff["teams"]
+
     results = []
     for number, row in enumerate(messages, 1):
         try:
             if not isinstance(row, dict):
                 raise Invalid("The row must be an object.")
-            submission = validated_submission(row.get("from"), row.get("subject"), row.get("body"), "json", row.get("message_id"))
+            submission = validated_submission(clean_text(row.get("from")), clean_text(row.get("subject")),
+                                              clean_text(row.get("body"), multiline=True), "json", row.get("message_id"))
             receipt = await run_in_threadpool(create_ticket, database(request), request.app.state.classifier, submission)
+        except ReusedMessageId as exc:
+            # Someone who can't open that ticket gets the plain repeat answer, so they can't test what it holds.
+            results.append({"row": number, "error": str(exc)} if can_open(exc.queue) else {"row": number, "repeat": True})
+            continue
         except Invalid as exc:
             results.append({"row": number, "error": str(exc)})
             continue
-        # Only people who can open the routed ticket see its reference, queue, and customer link.
-        can_open = staff["role"] == "admin" or receipt.queue in staff["teams"]
+        shown = can_open(receipt.queue)
         repeat = receipt.token is None
         results.append({
-            "row": number, "repeat": repeat, "reference": receipt.reference if can_open else None,
-            "queue": receipt.queue if can_open or not repeat else None, "token": receipt.token if can_open else None,
+            "row": number, "repeat": repeat, "reference": receipt.reference if shown else None,
+            "queue": receipt.queue if shown or not repeat else None, "token": receipt.token if shown else None,
         })
     return page(request, "import.html", pasted=paste, results=results)
 
@@ -117,7 +127,9 @@ def routing_settings(request: Request, saved: str = ""):
 
 
 def apply_routing_action(db, action: str, form) -> str:
-    rule_id = form_int(form, "rule_id") or None
+    rule_id = form_int(form, "rule_id")  # the new-rule forms send 0
+    if rule_id is None and form_text(form, "rule_id"):
+        raise Invalid("Choose a valid rule.")  # otherwise a garbled id would save a second copy of the rule
     enabled = form_text(form, "enabled") == "on"
     if action == "threshold":
         try:

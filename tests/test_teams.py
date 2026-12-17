@@ -17,6 +17,7 @@ from app.errors import Forbidden, NotFound
 from app.intake import create_ticket, validated_submission
 from app.main import create_app
 from app.people import create_person, reset_password, set_membership, update_person
+from app.reports import summarize
 from app.routing import QUEUES
 from app.settings import Settings
 
@@ -302,7 +303,8 @@ def test_members_take_and_release_while_leads_assign_any_member(desk):
     assert lead.post(url + "/assign", {"assignee": "me"}).status_code == 303
     assert assignee() == lead_id
     for choice in ("me", ""):  # neither steal nor release someone else's ticket
-        assert agent.post(url + "/assign", {"assignee": choice}).status_code == 422
+        refused = agent.post(url + "/assign", {"assignee": choice})
+        assert refused.status_code == 422 and "Already assigned to Security lead." in refused.text
         assert assignee() == lead_id
 
     assert lead.post(url + "/assign", {"assignee": str(agent_id)}).status_code == 303
@@ -369,6 +371,9 @@ def test_mover_left_without_access_is_sent_back_to_queues(desk, monkeypatch):
     response = triager.post(f"/staff/tickets/{reference}/settings", move)
     assert response.status_code == 303 and response.headers["location"] == f"/staff/queues?moved={reference}"
     assert f"{reference} moved to a team you" in triager.get(response.headers["location"]).text
+    # A crafted link shows no notice, whether the reference is made up or another team's ticket.
+    for crafted in ("HD-0123456789", new_ticket(desk, "billing")):
+        assert "moved to a team you" not in triager.get(f"/staff/queues?moved={crafted}").text
     assert shares(desk, reference) == {}  # Triage keeps no read access
     assert triager.get(f"/staff/tickets/{reference}").status_code == 404
     assert f"Triage desk transferred {reference} to Billing: Order payment question" in notifications(desk, "agent")
@@ -465,6 +470,92 @@ def test_transfer_to_the_asked_team_withdraws_its_pending_approval(desk):
     assert resolved.status_code == 303 and ticket(desk, reference)["status"] == "resolved"
 
 
+def test_transfer_and_resolve_in_one_save_withdraws_the_receiving_teams_request(desk):
+    reference = new_ticket(desk, "billing")
+    act(desk, teams.request_approval, person(desk.db, "agent"), reference, "security", "Check this payment for fraud")
+    move = settings_form(ticket(desk, reference), queue="security", status="resolved", reason="Security closed the fraud case")
+    assert Staff(desk.app, "agent").post(f"/staff/tickets/{reference}/settings", move).status_code == 303
+    assert (ticket(desk, reference)["status"], approval(desk, reference, "security")["status"]) == ("resolved", "withdrawn")
+
+
+def test_requester_who_left_the_owning_team_can_still_withdraw_their_request(desk):
+    reference = web_incident(desk)  # owned by Security, shared with Account
+    url = f"/staff/tickets/{reference}"
+    act(desk, teams.request_approval, person(desk.db, "security_lead"), reference, "account", "Confirm identity")
+    approval_id = approval(desk, reference, "account")["id"]
+    run(desk, set_membership, person(desk.db, "admin"), "security", staff_id(desk, "security_lead"), None)
+    lead = Staff(desk.app, "security_lead")
+    assert lead.get(url).status_code == 404
+
+    withdrawn = lead.post(f"{url}/approvals/{approval_id}", {"decision": "withdraw"})
+    assert withdrawn.status_code == 303 and withdrawn.headers["location"] == "/staff/queues"
+    assert approval(desk, reference, "account")["status"] == "withdrawn"
+
+    # Someone who isn't the requester still gets not found for a ticket they can't open.
+    billing = new_ticket(desk, "billing")
+    act(desk, teams.request_approval, person(desk.db, "agent"), billing, "account", "Confirm the account owner")
+    other = approval(desk, billing, "account")["id"]
+    assert lead.post(f"/staff/tickets/{billing}/approvals/{other}", {"decision": "withdraw"}).status_code == 404
+    assert approval(desk, billing, "account")["status"] == "pending"
+
+
+def test_requester_is_warned_when_a_change_leaves_nobody_to_decide(desk):
+    stranded = "Nobody in the Account team can decide your request on {} now."
+    admin, account_id = person(desk.db, "admin"), staff_id(desk, "account_agent")
+
+    # Joining the owning team: the only Account reviewer joins Billing, so can't decide a Billing ticket's request.
+    billing = new_ticket(desk, "billing")
+    act(desk, teams.request_approval, person(desk.db, "agent"), billing, "account", "Confirm the account owner")
+    run(desk, set_membership, admin, "billing", account_id, "member")
+    assert any(stranded.format(billing) in body for body in notifications(desk, "agent"))
+
+    # A transfer: the reviewer is also in Security, so moving the ticket there leaves Account with nobody to decide.
+    technical = new_ticket(desk, "technical")
+    act(desk, teams.request_approval, person(desk.db, "agent"), technical, "account", "Confirm the account owner")
+    run(desk, set_membership, admin, "security", account_id, "member")
+    assert not any(stranded.format(technical) in body for body in notifications(desk, "agent"))
+    move = settings_form(ticket(desk, technical), queue="security", reason="Looks like account takeover")
+    assert Staff(desk.app, "admin").post(f"/staff/tickets/{technical}/settings", move).status_code == 303
+    assert approval(desk, technical, "account")["status"] == "pending"  # never approved by default
+    warned = notifications(desk, "agent")
+    assert any(stranded.format(technical) in body for body in warned)
+    assert sum(stranded.format(billing) in body for body in warned) == 1  # other tickets aren't re-announced
+
+
+def test_only_a_no_answer_on_a_transfer_records_a_route_review(desk):
+    reference = new_ticket(desk, "technical")
+    url = f"/staff/tickets/{reference}"
+    agent = Staff(desk.app, "agent")
+    page = agent.get(url).text
+    assert '<select name="review_queue" required>' in page  # neutral default: the agent has to answer
+    assert 'value="receiving" selected' not in page and 'value="handoff" selected' not in page
+
+    def reviews():
+        with desk.db.connect() as db:
+            result = summarize(db, None, None)
+        return result["reviewed"], result["correct"]
+
+    for queue, answer in (("billing", ""), ("account", "handoff")):  # no answer, then a handoff
+        move = settings_form(ticket(desk, reference), queue=queue, review_queue=answer, reason="Needs another team")
+        assert agent.post(url + "/settings", move).status_code == 303
+    assert reviews() == (0, 0)
+    correction = settings_form(ticket(desk, reference), queue="general", review_queue="receiving", reason="General owns this")
+    assert agent.post(url + "/settings", correction).status_code == 303
+    assert reviews() == (1, 0)
+
+
+def test_resubmitting_the_same_values_from_an_old_tab_is_not_an_error(desk):
+    reference = new_ticket(desk, "billing")
+    url = f"/staff/tickets/{reference}"
+    agent = Staff(desk.app, "agent")
+    form = settings_form(ticket(desk, reference), status="waiting", version=hidden(agent.get(url), "version"))
+    assert agent.post(url + "/settings", form).status_code == 303
+    assert agent.post(url + "/settings", form).status_code == 303  # a double click
+    stale = agent.post(url + "/settings", {**form, "status": "in_progress"})
+    assert stale.status_code == 422 and "Someone changed this ticket" in stale.text
+    assert ticket(desk, reference)["status"] == "waiting"
+
+
 # 7. People and teams -------------------------------------------------------------
 
 def test_only_admins_manage_people_and_only_the_owner_manages_admins(desk):
@@ -528,7 +619,8 @@ def test_deactivation_ends_sessions_and_unassigns_open_tickets(desk):
 
     owner = Staff(desk.app, "admin")
     response = owner.post(f"/staff/people/{lead_id}", {"display_name": "Security lead", "role": "agent", "team_security": "lead"})
-    assert response.status_code == 303 and response.headers["location"] == "/staff/people?saved=person"
+    # They were Security's only lead, so the saved notice warns about it.
+    assert response.status_code == 303 and response.headers["location"] == "/staff/people?saved=person&unled=security"
 
     signed_out = lead.get("/staff/queues", follow_redirects=False)
     assert signed_out.status_code == 303 and signed_out.headers["location"] == "/staff/sign-in"
@@ -601,11 +693,15 @@ def test_leads_change_plain_members_of_their_own_team_only(desk):
         ("security", account_id, "lead"),  # appointing a lead
         ("account", account_id, ""),  # another team
         ("billing", lead_id, "member"),  # adding themselves to another team
+        ("security", lead_id, "member"),  # stepping down as lead
+        ("security", lead_id, ""),  # leaving the team they lead
     )
     for team, user_id, role in refused:
         assert lead.post(f"/staff/teams/{team}", {"user_id": str(user_id), "role": role}).status_code == 403, (team, role)
     assert person(desk.db, "account_agent")["teams"] == {"account": "member", "security": "member"}
     assert person(desk.db, "security_lead")["teams"] == {"security": "lead"}
+    roster = lead.get("/staff/people").text
+    assert 'aria-label="Remove Account agent from Security"' in roster and 'aria-label="Remove Security lead from Security"' not in roster
 
     # Removing a member also removes their assignment in that team.
     reference = web_incident(desk)
@@ -620,6 +716,21 @@ def test_leads_change_plain_members_of_their_own_team_only(desk):
     assert person(desk.db, "agent")["teams"]["security"] == "lead"
     with pytest.raises(Forbidden):
         run(desk, set_membership, person(desk.db, "account_agent"), "account", agent_id, None)
+
+
+def test_removing_a_teams_last_lead_is_allowed_with_a_warning(desk):
+    lead_id = staff_id(desk, "security_lead")
+    owner = Staff(desk.app, "admin")
+    removed = owner.post("/staff/teams/security", {"user_id": str(lead_id), "role": ""})
+    assert removed.status_code == 303 and person(desk.db, "security_lead")["teams"] == {}
+    notice = owner.get(removed.headers["location"]).text
+    assert "Team membership updated. The Security team has no lead now." in notice
+
+    # The warning is checked against the rosters, so a crafted link can't claim a led team has no lead.
+    run(desk, set_membership, person(desk.db, "admin"), "security", lead_id, "lead")
+    assert "has no lead now" not in owner.get("/staff/people?saved=team&unled=security").text
+    # Deactivating the only lead warns too.
+    assert run(desk, update_person, person(desk.db, "admin"), lead_id, "Security lead", "agent", False, {}) == ["security"]
 
 
 # 8. Customer history -------------------------------------------------------------
@@ -664,6 +775,15 @@ def test_import_hides_reference_and_link_for_rows_outside_my_teams(desk):
     with desk.db.connect() as db:
         visible = db.execute("SELECT reference FROM tickets WHERE external_id = 'mail-2'").fetchone()[0]
     assert visible in shown.text and "Private customer link" in shown.text
+
+
+def test_import_does_not_confirm_the_content_of_another_teams_ticket(desk):
+    row = {"message_id": "vendor-7781", "from": "c@example.com", "subject": "Hacked", "body": "My account was hacked."}
+    Staff(desk.app, "admin").post("/staff/import", {"payload": json.dumps({"messages": [row]})})
+    account = Staff(desk.app, "account_agent")  # not in Security, which owns the ticket
+    for body in (row["body"], "Different content under the same id."):
+        page = account.post("/staff/import", {"payload": json.dumps({"messages": [{**row, "body": body}]})}).text
+        assert "Already imported." in page and "different content" not in page
 
 
 # 10. Migration upgrade -----------------------------------------------------------

@@ -67,10 +67,7 @@ def may_post(request: Request, scope: str, limit: int, seconds: int) -> None:
 
 def form_text(form, key: str, *, multiline: bool = False) -> str:
     """A text field without control characters. Files or missing fields read as empty."""
-    value = form.get(key, "")
-    if not isinstance(value, str):
-        return ""
-    return value if multiline else clean_text(value)
+    return clean_text(form.get(key, ""), multiline=multiline)
 
 
 def form_raw(form, key: str) -> str:
