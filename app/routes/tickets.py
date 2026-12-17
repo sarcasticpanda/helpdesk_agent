@@ -170,7 +170,7 @@ async def draft_reply(request: Request, reference: str):
         draft = await run_in_threadpool(
             generate_draft, public, ticket["language"], ticket["script"], endpoint=config.drafts_endpoint,
             model=config.drafts_model, api_key=config.drafts_api_key, timeout=config.drafts_timeout,
-            provider=config.drafts_provider, context_tokens=config.drafts_context_tokens,
+            provider=config.drafts_provider, context_tokens=config.drafts_context_tokens, category=ticket["category"],
         )
     except DraftError as exc:
         return ticket_page(request, reference, error=str(exc), composer=composer)

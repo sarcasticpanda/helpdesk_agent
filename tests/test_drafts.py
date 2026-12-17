@@ -10,7 +10,8 @@ LOCAL_ENDPOINT = "http://localhost:11434/v1/chat/completions"
 CUSTOMER_TURN = {"author": "customer", "body": "আমার account locked. Help করবেন?"}
 
 
-def _mock_provider(monkeypatch, *, document=None, status=200, raw=None):
+def _mock_provider(monkeypatch, *, document=None, status=200, raw=None, documents=None):
+    """Fake the model endpoint. ``documents`` gives one response per call, in order."""
     calls = []
 
     def post(url, *, json, headers, timeout):
@@ -18,10 +19,13 @@ def _mock_provider(monkeypatch, *, document=None, status=200, raw=None):
         request = httpx.Request("POST", url)
         if raw is not None:
             return httpx.Response(status, content=raw, request=request)
-        return httpx.Response(status, json=document, request=request)
+        return httpx.Response(status, json=documents[len(calls) - 1] if documents else document, request=request)
 
     monkeypatch.setattr(drafts.httpx, "post", post)
     return calls
+
+
+REPLY_IN = {"latin": "Reply text.", "devanagari": "आपकी शिकायत मिल गई है।", "bengali": "আপনার অভিযোগ পেয়েছি।"}
 
 
 def _thread(request):
@@ -75,12 +79,12 @@ def test_local_provider_receives_public_context_and_returns_only_the_reply(monke
 def test_hosted_provider_uses_configured_endpoint_and_output_language(
     monkeypatch, language, script, expected_language, expected_script
 ):
-    calls = _mock_provider(monkeypatch, document=_completion("Reply text."))
+    calls = _mock_provider(monkeypatch, document=_completion(REPLY_IN[script]))
     endpoint = "https://api.openai.com/v1/chat/completions"
 
     assert drafts.generate_draft(
         [CUSTOMER_TURN], language, script, endpoint=endpoint, model="example-model", api_key="test-key", timeout=8
-    ) == "Reply text."
+    ) == REPLY_IN[script]
 
     url, body, headers, timeout = calls[0]
     assert url == endpoint
@@ -95,7 +99,7 @@ def test_hosted_provider_uses_configured_endpoint_and_output_language(
 
 
 def test_keeps_customer_context_when_many_staff_messages_follow(monkeypatch):
-    calls = _mock_provider(monkeypatch, document=_completion("Reply text."))
+    calls = _mock_provider(monkeypatch, document=_completion(REPLY_IN["bengali"]))
     thread = [CUSTOMER_TURN] + [{"author": "staff", "body": f"Reply {i}"} for i in range(20)]
 
     drafts.generate_draft(thread, "bn", "bengali", endpoint=LOCAL_ENDPOINT, model="example-model")
@@ -225,3 +229,46 @@ def test_respelled_echo_from_a_real_banglish_draft_is_trimmed():
     draft = ("Amar payment hoye gese kintu order confirm hoyni, taka kete niyeche\u2014thanks for sharing. "
              "Could you please confirm your order number?")
     assert drafts.drop_echo(draft, customer) == "Thanks for sharing. Could you please confirm your order number?"
+
+
+@pytest.mark.parametrize(("draft", "language", "script", "problem"), [
+    ("Bhai kono kore kore dekhe. Kono kore kore dekhe. Kono kore kore dekhe.", "bn", "latin", "repeats"),
+    ("We are sorry about the double charge. Please send the transaction ID so we can check it.", "hi", "latin", "English"),
+    ("We are sorry about the double charge. Please send the transaction ID so we can check it.", "bn", "bengali", "script"),
+    ("आपकी शिकायत मिल गई है। कृपया ट्रांज़ैक्शन आईडी भेजें।", "hi", "latin", "script"),
+])
+def test_broken_drafts_are_recognised(draft, language, script, problem):
+    assert problem in drafts.unusable_reason(draft, language, script)
+
+
+@pytest.mark.parametrize(("draft", "language", "script"), [
+    ("Payment mein hui pareshani ke liye sorry. Kripya transaction ID aur payment ki date bhej dijiye.", "hi", "latin"),
+    ("Payment niye apnar oshubidhar jonno amra dukkhito. Transaction ID ta pathan, amra dekhchi.", "bn", "latin"),
+    ("আপনার অসুবিধার জন্য আমরা দুঃখিত। ট্রানজ্যাকশন আইডি আর OTP ছাড়া অন্য তথ্য পাঠান।", "bn", "bengali"),
+    ("Sorry about the trouble. Could you send the invoice number?", "en", "latin"),
+])
+def test_good_drafts_pass_the_usability_check(draft, language, script):
+    assert drafts.unusable_reason(draft, language, script) == ""
+
+
+def test_a_broken_draft_is_retried_once_then_reported(monkeypatch):
+    looping = _completion("Kono kore kore dekhe. Kono kore kore dekhe. Kono kore kore dekhe.")
+    good = _completion("Apnar oshubidhar jonno amra dukkhito. Transaction ID ta pathan, amra dekhchi.")
+    calls = _mock_provider(monkeypatch, documents=[looping, good])
+    assert drafts.generate_draft([CUSTOMER_TURN], "bn", "latin", endpoint=LOCAL_ENDPOINT, model="m").startswith("Apnar")
+    assert len(calls) == 2
+
+    calls = _mock_provider(monkeypatch, documents=[looping, looping])
+    with pytest.raises(drafts.DraftError, match="could not write a usable reply"):
+        drafts.generate_draft([CUSTOMER_TURN], "bn", "latin", endpoint=LOCAL_ENDPOINT, model="m")
+    assert len(calls) == 2
+
+
+def test_prompt_carries_role_examples_and_category_next_steps(monkeypatch):
+    calls = _mock_provider(monkeypatch, document=_completion("Payment mein pareshani ke liye sorry, kripya UTR ID bhej dijiye."))
+    drafts.generate_draft([CUSTOMER_TURN], "hi", "latin", endpoint=LOCAL_ENDPOINT, model="m", category="billing")
+    prompt = calls[0][1]["messages"][0]["content"]
+    assert "Never write as the customer" in prompt and "aap in Hindi" in prompt
+    assert "UTR ID" in prompt and "[AGENT: confirm" in prompt
+    assert "Kripya invoice number" in prompt  # the Hinglish example, not the Devanagari one
+    assert "कृपया इनवॉइस" not in prompt
