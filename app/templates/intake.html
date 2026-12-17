@@ -11,8 +11,8 @@
     <section class="surface intake-form" aria-labelledby="intake-title">
         <h2 id="intake-title">{{ customer_copy.form }}</h2>
         {% if customer_error %}<p class="notice error" role="alert">{{ customer_error }}</p>{% endif %}
-        <form class="fields" method="post" action="/tickets">
-            <input type="hidden" name="ui_language" value="{{ customer_language }}">
+        <form class="fields" method="post" action="/tickets?lang={{ customer_language }}">
+            <input type="hidden" name="ui_language" value="{{ chosen_language|default('') }}">
             <label>{{ customer_copy.email }}<input name="email" type="email" autocomplete="email" maxlength="254" value="{{ fields.email|default('') }}" required></label>
             <label>{{ customer_copy.subject }}<input name="subject" maxlength="160" value="{{ fields.subject|default('') }}" dir="auto" required></label>
             <label>{{ customer_copy.message }}<textarea name="body" rows="6" maxlength="6000" dir="auto" required>{{ fields.body|default('') }}</textarea></label>

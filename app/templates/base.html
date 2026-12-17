@@ -3,15 +3,16 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Request and manage support in English, Hindi, and Bangla.">
+    <meta name="description" content="{{ customer_copy.meta if customer_copy is defined else 'Request and follow support in English, Hindi, and Bangla.' }}">
     <title>{% block title %}Deskline Helpdesk{% endblock %}</title>
     <link rel="stylesheet" href="/static/main.css">
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <script src="/static/local-time.js" defer></script>
 </head>
 <body>
     <a class="skip" href="#main">{{ customer_copy.skip if customer_copy is defined else 'Skip to content' }}</a>
     <header class="masthead">
-        <nav class="shell navigation" aria-label="Main navigation">
+        <nav class="shell navigation" aria-label="{{ customer_copy.nav if customer_copy is defined else 'Main navigation' }}">
             <a class="brand" href="{{ '/?lang=' + customer_language if customer_copy is defined else ('/staff/queues' if request.state.staff else '/') }}"><span class="brand-mark" aria-hidden="true">D</span>Deskline</a>
             {% if request.state.staff and customer_copy is not defined %}
             {% set path = request.url.path %}

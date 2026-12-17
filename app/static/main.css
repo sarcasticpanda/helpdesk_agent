@@ -89,6 +89,7 @@ textarea { display: block; resize: vertical; min-height: 5.2rem; }
 .language-picker a:hover { background: #d2e5db; }
 .language-picker a[aria-current="page"] { background: var(--surface); box-shadow: 0 1px 3px #164e3925; }
 .narrow > .language-picker { margin-bottom: 1rem; }
+.lead-note { margin: 0 0 .75rem; font-weight: 600; }
 .receipt-bar { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; padding: .85rem 1rem; border-radius: .75rem; background: var(--mint); color: var(--ink); }
 .receipt-bar p { flex: 1 1 18rem; }
 .receipt-bar .small:empty { display: none; }

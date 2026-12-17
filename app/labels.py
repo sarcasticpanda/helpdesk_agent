@@ -1,7 +1,7 @@
 """The helpdesk's fixed vocabulary. Every module and template reads these from here.
 
 Queue keys double as team keys. migrations/002_teams.sql repeats them in CHECK
-constraints, and tests/test_labels.py keeps the two in step.
+constraints, and tests/test_invariants.py keeps the two in step.
 """
 
 LANGUAGES = {"en": "English", "hi": "Hindi", "bn": "Bangla"}

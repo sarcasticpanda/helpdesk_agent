@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Deskline Helpdesk{% endblock %}
+{% block title %}{{ customer_copy.error_title if customer_copy is defined else 'Unable to open this page' }} · Deskline{% endblock %}
 {% block content %}
 <section class="surface narrow">
     {% if customer_copy is defined %}

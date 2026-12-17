@@ -65,13 +65,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         LOGGER.info("database ready migrations_applied=%s", applied or "none")
         load_samples = settings.seed_samples and settings.samples.is_file()
         bootstrap_staff(database, demo_accounts=load_samples)
-        app.state.classifier = Classifier(settings.samples)
+        app.state.classifier = Classifier(settings.samples, extra=settings.training_extra)
         if load_samples:
             LOGGER.info("sample tickets loaded added=%s", seed_samples(database, app.state.classifier, settings.samples))
         LOGGER.info("helpdesk ready draft_model=%s", settings.drafts_model)
         yield
 
-    app = FastAPI(title="Deskline Helpdesk", lifespan=lifespan)
+    app = FastAPI(title="Deskline Helpdesk", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.database, app.state.templates = settings, database, templates
     app.mount("/static", StaticFiles(directory=ROOT / "app" / "static"), name="static")
     for module in (public, account, tickets, admin, people):
@@ -108,6 +108,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-Request-ID"] = request_id
         response.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+        if settings.secure_cookies:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         if not request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-store"
             # Log paths only: query strings can hold search text, and customer links are secrets.
@@ -141,7 +143,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(Exception)
     async def server_error(request: Request, exc: Exception):
         LOGGER.exception("unhandled error path=%s", request.url.path)
-        return page(request, "error.html", status=500, error="Something went wrong on our side. Try again in a moment.")
+        return error_page(request, 500, "Something went wrong on our side. Try again in a moment.")
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon():

@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from ..auth import digest
-from ..customer_copy import customer_context
+from ..customer_copy import COPY, customer_context
 from ..errors import Invalid, NotFound
 from ..intake import create_ticket, validated_submission
 from ..teams import notify
@@ -24,15 +24,16 @@ def health(request: Request):
         db.execute("SELECT 1 FROM tickets LIMIT 1").fetchone()
     config = settings(request)
     return {
-        "status": "ok", "schema_version": database(request).schema_version(), "classifier_ready": hasattr(request.app.state, "classifier"),
+        "status": "ok", "schema_version": database(request).schema_version(), "classifier_ready": getattr(getattr(request.app.state, "classifier", None), "ready", False),
         "draft_model": config.drafts_model or None, "dataset_present": config.samples.is_file(),
     }
 
 
 @router.get("/", response_class=HTMLResponse)
 @router.get("/tickets/new", response_class=HTMLResponse)
-def new_ticket(request: Request, lang: str = "en"):
-    return page(request, "intake.html", fields={}, **customer_context(lang))
+def new_ticket(request: Request, lang: str | None = None):
+    chosen = lang if lang in COPY else ""
+    return page(request, "intake.html", fields={}, chosen_language=chosen, **customer_context(lang))
 
 
 @router.post("/tickets")
@@ -44,8 +45,12 @@ async def submit_ticket(request: Request):
     try:
         submission = validated_submission(**fields)
     except Invalid as exc:
-        return page(request, "intake.html", status=422, fields=fields, **customer_context(language, str(exc)))
+        return page(request, "intake.html", status=422, fields=fields, chosen_language=language if language in COPY else "",
+                    **customer_context(language, str(exc)))
     receipt = await run_in_threadpool(create_ticket, database(request), request.app.state.classifier, submission)
+    if language not in COPY:  # No language picked: open the receipt in the language the ticket was written in.
+        with database(request).connect() as db:
+            language = db.execute("SELECT language FROM tickets WHERE reference = ?", (receipt.reference,)).fetchone()["language"]
     language = customer_context(language)["customer_language"]
     return RedirectResponse(f"/customer/{receipt.token}?lang={language}", 303)
 
