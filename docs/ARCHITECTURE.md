@@ -141,7 +141,7 @@ flowchart TD
 ```
 
 - Language values are `en`, `hi`, and `bn`. Script values are `latin`, `devanagari`, `bengali`, and `mixed`. Weak evidence can produce an uncertain result for Triage. Identify romanised text by language evidence in the words, since all three languages can use Latin characters.
-- Urgency levels are Normal, High, and Urgent. The initial confidence gate is `0.45`, selected from the synthetic validation sweep. These scores are estimates, and admins can adjust the threshold. See the [measured routing coverage](ACCURACY.md).
+- Urgency levels are Normal, High, and Urgent. Confidence scores are calibrated on the validation split, and the default gate is `0.55`: the lowest value where at least 85% of auto-routed validation tickets get the right category. These scores are estimates, and admins can adjust the threshold. See the [measured routing coverage](ACCURACY.md).
 - Use a tested high-priority escalation for explicit compromise and ransomware reports. Cover native and romanised wording, reported or suspected compromise, and adjacent benign messages such as routine password resets or training questions. Keep the original predictions for evaluation and record the effective category and urgency applied by routing.
 - Admin rules match any specified combination of language, script, category, and urgency. Evaluate them in priority order after the escalation and confidence checks. The category defaults are Billing → Billing, Technical → Technical, Security incident → Security, Account → Account, and Other → General. Store the rule revision and route reason at intake.
 - Agents can confirm or correct the original routing decision, with the original queue retained. An operational transfer after correct routing is a separate event. A correction saves the ticket update, feedback, and audit event together.
@@ -212,7 +212,7 @@ Each queue and its team share one of six fixed keys defined in `app/labels.py`. 
 - Both intake channels call the same ticket creation routine. Validate UTF-8 text, require a nonempty subject and body, and enforce size limits. A JSON batch has the shape `{"messages": [{"message_id": "mail-001", "from": "customer@example.com", "subject": "Cannot sign in", "body": "My account is locked."}]}`. An import retry with the same message ID returns the existing ticket number for identical data and a conflict for changed data. Each accepted row commits independently.
 - A private thread link uses a random token independent of the reference. Store its digest, avoid logging the token, and render only public messages on customer routes. For repeat imports return the existing receipt number and indicate that the private link was issued on creation. Allow staff to issue a fresh link when needed and audit the action.
 - Drafts use the corrected language and script when available. Give the model customer-visible messages only, without staff notes or customer email metadata. A timeout or invalid result appears as a clear error and leaves the reply composer editable. Draft generation never sends a message. A successful send writes the agent-edited text as a public message and updates SLA data in the same transaction.
-- Use server-side role and team checks, hashed passwords, expiring cookie sessions, CSRF protection on session-backed writes, escaped plain-text message rendering, and rate limits for public writes. The installation defaults to a local listener and the app exposes health and model-readiness status. Model endpoints live in a settings file, with credentials read from the environment.
+- Use server-side role and team checks, hashed passwords, expiring cookie sessions, CSRF protection on session-backed writes, escaped plain-text message rendering, and rate limits for public writes. The installation defaults to a local listener and the app exposes a health check with the schema version and classifier status. Model endpoints live in a settings file, with credentials read from the environment.
 
 ## Rules the database enforces
 
@@ -235,7 +235,7 @@ Migrations run in order at startup. Each one runs in its own write transaction a
 - Domain code raises `Invalid` for something the person can fix, `Forbidden` when they may see a record but not act on it, and `NotFound` when they may not know it exists. Routes catch only `Invalid` and show it on the form. Anything else is a bug, which is logged with its traceback and shown as a plain 500 page.
 - Malformed path ids return the 404 page. Malformed query values and oversized requests return HTML error pages, never raw JSON. Customer pages show errors in the customer's chosen language.
 - Every request logs one line with a request id, which is also returned in the `X-Request-ID` header, plus the method, path, status, duration, and staff username. Query strings and customer link tokens are never logged.
-- `/health` reports the database schema version, whether the classifier is loaded, the configured draft model, and whether the sample dataset is present.
+- `/health` reports the database schema version, whether the classifier trained all three models, the configured draft model, and whether the sample dataset is present. It does not call the draft model, so a slow or missing model never makes the app look down.
 
 ## Code layout
 

@@ -6,9 +6,11 @@ import csv
 import json
 import re
 import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 from py3langid.langid import MODEL_FILE, LanguageIdentifier
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
@@ -104,6 +106,26 @@ def load_sample_rows(dataset: Path) -> list[Sample]:
     return samples
 
 
+def load_training_extra(paths: Sequence[Path], samples: list[Sample]) -> list[Sample]:
+    """Training-only rows from other files. Missing files are skipped. Rows must not repeat a scenario or text."""
+    groups = {sample.scenario_group for sample in samples}
+    texts = {(_normalized(sample.subject), _normalized(sample.body)) for sample in samples}
+    extra: list[Sample] = []
+    for path in paths:
+        if not Path(path).is_file():
+            continue
+        rows = load_sample_rows(Path(path))
+        for sample in rows:
+            if sample.split != "train":
+                raise ValueError(f"Extra training row {sample.sample_id!r} must use the train split.")
+            if sample.scenario_group in groups or (_normalized(sample.subject), _normalized(sample.body)) in texts:
+                raise ValueError(f"Extra training row {sample.sample_id!r} repeats a scenario or text from another file.")
+        groups.update(sample.scenario_group for sample in rows)
+        texts.update((_normalized(sample.subject), _normalized(sample.body)) for sample in rows)
+        extra.extend(rows)
+    return extra
+
+
 def _normalized(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text.casefold()).split())
 
@@ -160,23 +182,57 @@ def _label_model() -> LogisticRegression:
     return model.set_params(C=8)
 
 
-class Classifier:
-    """Fit on the training split. The caller decides whether to act on scores."""
+TEMPERATURES = np.round(np.arange(0.1, 3.01, 0.05), 2)
 
-    def __init__(self, dataset: Path, *, use_script_evidence: bool = True):
+
+def _probabilities(model: LogisticRegression, features, temperature: float = 1.0) -> np.ndarray:
+    """Class probabilities with the logits divided by a temperature (1.0 leaves them unchanged)."""
+    scores = np.asarray(model.decision_function(features), dtype=float)
+    if scores.ndim == 1:  # two classes: one logit for the second class
+        scores = np.column_stack([np.zeros_like(scores), scores])
+    scores = scores / temperature
+    scores -= scores.max(axis=1, keepdims=True)
+    exponents = np.exp(scores)
+    return exponents / exponents.sum(axis=1, keepdims=True)
+
+
+def fit_temperature(model: LogisticRegression, features, labels_: list[str]) -> float:
+    """Temperature that best fits held-out rows (lowest log loss), so a score of 0.6 means right about 60% of the time.
+    Labels the model never saw in training are skipped."""
+    index = {label: position for position, label in enumerate(model.classes_)}
+    rows = [position for position, label in enumerate(labels_) if label in index]
+    if len(rows) < 10:
+        return 1.0
+    targets = np.array([index[labels_[position]] for position in rows])
+    subset = features[rows]
+    losses = [
+        -np.log(_probabilities(model, subset, temperature)[np.arange(len(rows)), targets] + 1e-12).mean()
+        for temperature in TEMPERATURES
+    ]
+    return float(TEMPERATURES[int(np.argmin(losses))])
+
+
+class Classifier:
+    """Fit on the training split plus optional training-only rows, and calibrate scores on the validation split.
+    The caller decides whether to act on scores."""
+
+    def __init__(
+        self, dataset: Path, *, extra: Sequence[Path] = (), use_script_evidence: bool = True, calibrate: bool = True,
+    ):
         self._identifier: LanguageIdentifier | None = None
         self._language: Pipeline | None = None
         self._category: LogisticRegression | None = None
         self._urgency: LogisticRegression | None = None
         self._intent_features: FeatureUnion | None = None
         self._use_script_evidence = use_script_evidence
+        self.temperatures = {"category": 1.0, "urgency": 1.0}
 
         try:
             samples = load_sample_rows(Path(dataset))
         except FileNotFoundError:
             return
 
-        training = [sample for sample in samples if sample.split == "train"]
+        training = [sample for sample in samples if sample.split == "train"] + load_training_extra(extra, samples)
         texts = [_ticket_text(sample.subject, sample.body) for sample in training]
         if not any(texts):
             return
@@ -213,6 +269,19 @@ class Classifier:
         if len(set(urgencies)) >= 2:
             self._urgency = _label_model().fit(features, urgencies)
 
+        # Calibrate on validation rows: the training rows are fit too closely to say how sure the model should be.
+        validation = [sample for sample in samples if sample.split == "validation"]
+        if calibrate and validation:
+            held_out = self._intent_features.transform([_ticket_text(sample.subject, sample.body) for sample in validation])
+            for key, model in (("category", self._category), ("urgency", self._urgency)):
+                if model is not None:
+                    self.temperatures[key] = fit_temperature(model, held_out, [getattr(sample, key) for sample in validation])
+
+    @property
+    def ready(self) -> bool:
+        """True when language, category and urgency models were all trained."""
+        return None not in (self._language, self._category, self._urgency)
+
     def _language_evidence(self, texts: list[str]) -> list[list[float]]:
         features = []
         for text in texts:
@@ -226,10 +295,13 @@ class Classifier:
         return features
 
     @staticmethod
-    def _top(model, inputs) -> tuple[str | None, float]:
+    def _top(model, inputs, temperature: float | None = None) -> tuple[str | None, float]:
         if model is None:
             return None, 0.0
-        probabilities = model.predict_proba(inputs)[0]
+        if temperature is None:
+            probabilities = model.predict_proba(inputs)[0]
+        else:
+            probabilities = _probabilities(model, inputs, temperature)[0]
         index = probabilities.argmax()
         return str(model.classes_[index]), float(probabilities[index])
 
@@ -253,8 +325,8 @@ class Classifier:
         if self._intent_features is not None:
             intent = self._intent_features.transform([text])
             if intent.nnz:
-                category, category_confidence = self._top(self._category, intent)
-                urgency, urgency_confidence = self._top(self._urgency, intent)
+                category, category_confidence = self._top(self._category, intent, self.temperatures["category"])
+                urgency, urgency_confidence = self._top(self._urgency, intent, self.temperatures["urgency"])
         return Classification(
             language, script, category, urgency,
             language_confidence, category_confidence, urgency_confidence,

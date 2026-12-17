@@ -1,4 +1,4 @@
-"""Regenerate the versioned multilingual evaluation corpus using the standard library."""
+"""Regenerate the 600 labelled sample tickets and the training-only extra rows using the standard library."""
 
 import json
 import unicodedata
@@ -7,6 +7,7 @@ from pathlib import Path
 
 FORMS = ("en", "hi", "hi", "bn", "bn")
 OUTPUT_PATH = Path(__file__).resolve().parents[1] / "data" / "tickets.jsonl"
+EXTRA_PATH = OUTPUT_PATH.with_name("training_extra.jsonl")
 
 # Each issue family contains one subject and opening message per writing form.
 ISSUES = {
@@ -297,6 +298,121 @@ Lekha guide dorkar | Video ta paisi, sohokormir jonno eki step lekha thakle bhal
 """,
 }
 
+# Training-only issue families. They widen the vocabulary the classifier learns from without
+# changing the 600 evaluation samples above. They never appear in validation or test.
+EXTRA_ISSUES = {
+    "billing": """
+plan-downgrade
+Charged for the old plan after downgrading | I moved to the basic plan last month but this month's bill is still for the premium plan.
+प्लान घटाने के बाद भी पुराना शुल्क | पिछले महीने बेसिक प्लान लिया था, फिर भी इस महीने प्रीमियम प्लान का बिल आया है।
+Downgrade ke baad bhi purana charge | Last month basic plan pe shift kiya tha, phir bhi is mahine premium ka bill aaya hai.
+প্ল্যান কমানোর পরও পুরোনো চার্জ | গত মাসে বেসিক প্ল্যানে গিয়েছি, তবু এ মাসে প্রিমিয়ামের বিল এসেছে।
+Plan komanor poro purono charge | Goto mashe basic plan e gechi, tobu ei mashe premium er bill ashche.
+
+upi-pending
+UPI payment deducted but order unpaid | The money left my bank through UPI, but the order still says payment pending.
+UPI से पैसा कटा पर ऑर्डर अधूरा | बैंक से UPI द्वारा पैसा कट गया, लेकिन ऑर्डर में अब भी भुगतान बाकी लिखा है।
+UPI se paisa kat gaya par order pending | Bank se UPI se paise chale gaye lekin order pe abhi bhi payment pending dikh raha hai.
+UPI-তে টাকা কেটেছে কিন্তু অর্ডার অপরিশোধিত | ব্যাংক থেকে UPI দিয়ে টাকা চলে গেছে, অথচ অর্ডারে এখনও পেমেন্ট বাকি দেখাচ্ছে।
+UPI te taka katlo kintu order pending | Bank theke UPI diye taka chole geche, tao order e ekhono payment baki dekhacche.
+
+discount
+Coupon discount not applied | I entered a valid coupon at checkout but was charged the full price.
+कूपन की छूट नहीं मिली | चेकआउट पर सही कूपन डाला था, फिर भी पूरी कीमत ली गई।
+Coupon ka discount nahi laga | Checkout pe valid coupon daala tha phir bhi full price kaat liya.
+কুপনের ছাড় পাইনি | চেকআউটে ঠিক কুপন দিয়েছিলাম, তবু পুরো দাম কেটে নিয়েছে।
+Coupon er discount pai nai | Checkout e thik coupon disilam, tobu pura dam kete nise.
+""",
+    "technical": """
+slow-load
+Pages take a minute to load | Every page in the app now takes almost a minute to open, even on a fast connection.
+पेज खुलने में एक मिनट लगता है | तेज़ इंटरनेट पर भी ऐप का हर पेज खुलने में लगभग एक मिनट लग रहा है।
+Page load hone mein ek minute | Fast internet pe bhi app ka har page khulne mein almost ek minute lag raha hai.
+পাতা খুলতে এক মিনিট লাগে | দ্রুত ইন্টারনেটেও অ্যাপের প্রতিটি পাতা খুলতে প্রায় এক মিনিট লাগছে।
+Page khulte ek minute lage | Fast net eo app er protita page khulte prai ek minute lagche.
+
+error-code
+Error 502 when saving a form | Submitting the order form shows error 502 and the data is not saved.
+फ़ॉर्म सहेजते समय त्रुटि 502 | ऑर्डर फ़ॉर्म जमा करने पर त्रुटि 502 आती है और जानकारी सहेजी नहीं जाती।
+Form save karte waqt error 502 | Order form submit karo toh error 502 aata hai aur data save nahi hota.
+ফর্ম সেভ করার সময় ত্রুটি ৫০২ | অর্ডারের ফর্ম জমা দিলে ত্রুটি ৫০২ দেখায় আর তথ্য সেভ হয় না।
+Form save korte gele error 502 | Order form submit korle error 502 dekhay ar data save hoy na.
+
+integration
+Calendar integration stopped working | Meetings booked in the app no longer appear in our connected calendar.
+कैलेंडर से जुड़ाव काम नहीं कर रहा | ऐप में तय की गई बैठकें अब जुड़े हुए कैलेंडर में नहीं दिखतीं।
+Calendar integration band ho gaya | App mein book ki hui meetings ab connected calendar mein nahi aa rahi.
+ক্যালেন্ডারের সংযোগ কাজ করছে না | অ্যাপে ঠিক করা মিটিংগুলো এখন যুক্ত ক্যালেন্ডারে আর দেখা যাচ্ছে না।
+Calendar integration kaj korche na | App e book kora meeting gulo ekhon connected calendar e ashche na.
+""",
+    "security": """
+phishing-link
+Clicked a link in a fake email | A colleague clicked a link in an email that looked like yours and entered details on that page.
+नकली ईमेल की कड़ी पर क्लिक | एक साथी ने आपके जैसे दिखने वाले ईमेल की कड़ी खोलकर उस पेज पर जानकारी डाल दी।
+Fake email ka link khol diya | Ek colleague ne aapke jaisa dikhne wala email ka link khola aur us page pe details daal di.
+ভুয়া ইমেইলের লিঙ্কে ক্লিক | একজন সহকর্মী আপনাদের মতো দেখতে একটি ইমেইলের লিঙ্ক খুলে সেই পাতায় তথ্য দিয়ে ফেলেছেন।
+Fake email er link e click | Ekjon colleague apnader moto dekhte ekta email er link khule oi page e details diye felse.
+
+data-exposure
+Customer data visible to another user | One user could see another company's invoices in their dashboard.
+ग्राहक की जानकारी किसी और को दिखी | एक उपयोगकर्ता को अपने डैशबोर्ड में दूसरी कंपनी के बिल दिख रहे थे।
+Customer data dusre user ko dikh gaya | Ek user ko apne dashboard mein dusri company ke invoices dikh rahe the.
+গ্রাহকের তথ্য অন্য ব্যবহারকারী দেখছেন | একজন ব্যবহারকারী নিজের ড্যাশবোর্ডে অন্য কোম্পানির বিল দেখতে পাচ্ছিলেন।
+Customer er data onno user dekhche | Ekjon user nijer dashboard e onno company r invoice dekhte paccilo.
+
+otp-request
+Someone keeps sending me login codes | I am getting sign-in codes I never requested, several times an hour.
+बिना माँगे लॉगिन कोड आ रहे हैं | मुझे ऐसे साइन इन कोड मिल रहे हैं जो मैंने कभी माँगे नहीं, घंटे में कई बार।
+Bina maange OTP aa rahe hain | Mujhe login ke OTP aa rahe hain jo maine kabhi request nahi kiye, ghante mein kai baar.
+না চাইতেই লগইন কোড আসছে | ঘণ্টায় কয়েকবার এমন সাইন ইন কোড পাচ্ছি যা আমি কখনো চাইনি।
+Na chaitei OTP ashche | Ghontay koyekbar login er OTP pacchi ja ami kokhono chai ni.
+""",
+    "account": """
+close-account
+Please close my account | We no longer use the service and want the account and its data deleted.
+मेरा खाता बंद कर दें | हम अब यह सेवा इस्तेमाल नहीं करते, खाता और उसका डेटा हटा दीजिए।
+Mera account band kar do | Ab hum service use nahi karte, account aur uska data delete kar dijiye.
+আমার অ্যাকাউন্ট বন্ধ করুন | আমরা আর সেবাটি ব্যবহার করি না, অ্যাকাউন্ট আর তার তথ্য মুছে দিন।
+Amar account bondho kore din | Amra ar service ta use kori na, account ar tar data delete kore din.
+
+verify-email
+Verification email never arrives | I signed up but the email to confirm my address has not come, even in spam.
+पुष्टि वाला ईमेल नहीं आया | मैंने खाता बनाया पर पता पक्का करने वाला ईमेल स्पैम में भी नहीं आया।
+Verification mail aaya hi nahi | Sign up kiya tha par email confirm karne wala mail spam mein bhi nahi aaya.
+যাচাইয়ের ইমেইল আসছে না | নিবন্ধন করেছি কিন্তু ঠিকানা নিশ্চিত করার ইমেইল স্প্যামেও আসেনি।
+Verification mail ashe nai | Sign up korsi kintu email confirm korar mail spam eo ashe nai.
+
+add-user
+Add more users to our plan | We hired three people and need to add them as users on our company account.
+हमारे प्लान में और लोग जोड़ने हैं | तीन नए लोग आए हैं, उन्हें कंपनी के खाते में उपयोगकर्ता बनाना है।
+Plan mein naye users add karne hain | Teen naye log join hue hain, unko company account mein user banana hai.
+আমাদের প্ল্যানে আরও ব্যবহারকারী যোগ | তিনজন নতুন লোক এসেছেন, তাঁদের কোম্পানির অ্যাকাউন্টে যুক্ত করতে হবে।
+Plan e aro user add korbo | Tinjon notun lok join korse, oder company account e user banate hobe.
+""",
+    "other": """
+partnership
+Interested in a partnership | We run a training institute and would like to discuss becoming a reseller.
+साझेदारी में रुचि | हमारा एक प्रशिक्षण संस्थान है और हम विक्रेता बनने के बारे में बात करना चाहते हैं।
+Partnership mein interest hai | Hamara training institute hai, reseller banne ke baare mein baat karni hai.
+অংশীদারির আগ্রহ | আমাদের একটি প্রশিক্ষণ প্রতিষ্ঠান আছে, পুনর্বিক্রেতা হওয়া নিয়ে কথা বলতে চাই।
+Partnership e agroho | Amader ekta training institute ache, reseller howar bepare kotha bolte chai.
+
+language-support
+Is the app available in Marathi? | Some of our staff prefer Marathi. Do you plan to add it?
+क्या ऐप मराठी में मिलेगा? | हमारे कुछ कर्मचारी मराठी पसंद करते हैं। क्या आप इसे जोड़ने वाले हैं?
+App Marathi mein milega kya? | Hamare kuch staff Marathi prefer karte hain, kya aap add karoge?
+অ্যাপটি কি অসমীয়াতে পাওয়া যাবে? | আমাদের কিছু কর্মী অসমীয়া পছন্দ করেন। এটা যোগ করার পরিকল্পনা আছে কি?
+App ta ki Assamese e pawa jabe? | Amader kichu staff Assamese pochondo kore, eta add korben ki?
+
+certificate
+Certificate for completed course | I finished the online course last week and would like the completion certificate.
+पूरा किए कोर्स का प्रमाणपत्र | पिछले हफ्ते ऑनलाइन कोर्स पूरा किया, अब उसका प्रमाणपत्र चाहिए।
+Course complete ka certificate | Pichle hafte online course khatam kiya, ab certificate chahiye.
+শেষ করা কোর্সের সনদ | গত সপ্তাহে অনলাইন কোর্স শেষ করেছি, এখন তার সনদপত্র চাই।
+Course shesh er certificate | Gotho shoptahe online course shesh korsi, ekhon certificate ta chai.
+""",
+}
+
 # Context wording is split-specific so exact urgency phrases cannot cross splits.
 CONTEXTS = {
     "normal": {
@@ -305,10 +421,20 @@ CONTEXTS = {
             "I have a workaround for now. | फिलहाल दूसरा तरीका अपना लिया है। | Abhi doosra tareeka chal raha hai. | আপাতত অন্যভাবে কাজ চালাচ্ছি। | Apatoto onno bhabe kaj chalacchi.",
             "This came up while preparing for next week. | अगले सप्ताह की तैयारी में यह बात सामने आई। | Agle hafte ki taiyari karte huye ye dikha. | আগামী সপ্তাহের প্রস্তুতি নিতে গিয়ে বিষয়টা চোখে পড়েছে। | Agami shoptaher prostuti nite giye chokhe porlo.",
             "I'm following up for our records. | अपने रिकॉर्ड के लिए पूछ रहा हूँ। | Apne records ke liye pooch raha hun. | আমাদের হিসাবের জন্য খোঁজ নিচ্ছি। | Amader hisab er jonno khoj nicchi.",
+            "No rush on this one. | इसमें कोई जल्दी नहीं है। | Isme koi jaldi nahi hai. | এটার কোনো তাড়া নেই। | Etar kono tara nai.",
+            "It is not stopping our work, just letting you know. | इससे हमारा काम नहीं रुक रहा, बस आपको बताना था। | Isse kaam nahi ruk raha, bas aapko batana tha. | এতে আমাদের কাজ থামছে না, শুধু জানিয়ে রাখলাম। | Ete kaj thamche na, shudhu janiye rakhlam.",
+            "Please reply when it is convenient for you. | आपकी सुविधा से जवाब दे दीजिए। | Aapki suvidha se reply kar dena. | আপনার সুবিধামতো উত্তর দিলেই হবে। | Apnar shubidha moto reply dilei hobe.",
+            "Sometime in the next few days is okay. | अगले कुछ दिनों में कभी भी चलेगा। | Agle kuch dinon mein kabhi bhi chalega. | আগামী কয়েক দিনের মধ্যে হলেই চলবে। | Agami koyek diner moddhe holei cholbe.",
+            "Just a general question, nothing is broken. | बस एक सामान्य सवाल है, कुछ खराब नहीं हुआ। | Bas ek normal sawal hai, kuch kharab nahi hua. | শুধু একটা সাধারণ প্রশ্ন, কিছু নষ্ট হয়নি। | Shudhu ekta normal proshno, kichu noshto hoy nai.",
+            "We can wait for the normal process. | हम सामान्य प्रक्रिया का इंतज़ार कर सकते हैं। | Hum normal process ka wait kar sakte hain. | আমরা স্বাভাবিক নিয়মে অপেক্ষা করতে পারি। | Amra normal process er jonno wait korte pari.",
+            "It's a minor thing, whenever the team is free. | छोटी सी बात है, टीम खाली हो तब देख ले। | Chhoti si baat hai, team free ho tab dekh lena. | ছোট্ট ব্যাপার, দল ফাঁকা হলে দেখে নেবেন। | Choto bepar, team free hole dekhe niben.",
+            "Thanks in advance, no hurry. | पहले से धन्यवाद, कोई जल्दबाज़ी नहीं। | Advance mein thanks, koi hurry nahi. | আগাম ধন্যবাদ, কোনো তাড়াহুড়ো নেই। | Agam dhonnobad, kono tarahuro nai.",
         ),
         "validation": (
             "We can proceed as usual while this is reviewed. | इसकी जाँच के दौरान हमारा बाकी काम चलता रहेगा। | Aap check karein, hamara baaki kaam filhal chalega. | যাচাই চলার সময় আমাদের বাকি কাজ বন্ধ হবে না। | Jachai choluk, amader baki kaj cholbe.",
             "Could you get back to me before our next monthly review? | अगली मासिक बैठक से पहले जवाब दे सकें तो ठीक है। | Agli mahine wali meeting se pehle bata dijiyega. | পরের মাসিক সভার আগে জানালেই হবে। | Porer mashik shobhar aage janalei hobe.",
+            "There's no deadline attached to this. | इसकी कोई समय सीमा नहीं है। | Iski koi deadline nahi hai. | এর কোনো সময়সীমা নেই। | Er kono deadline nai.",
+            "Low priority, please check later. | कम ज़रूरी है, बाद में देख लें। | Low priority hai, baad mein dekh lena. | কম জরুরি, পরে দেখে নেবেন। | Kom joruri, pore dekhe niben.",
         ),
         "test": (
             "Please add this to the next routine check. | इसे अगली नियमित जाँच में देख लीजिएगा। | Ise next routine check mein dekh lijiyega. | পরের নিয়মিত পরীক্ষার সময় এটাও দেখবেন। | Porer niyomito check er shomoy etao dekhen.",
@@ -321,10 +447,20 @@ CONTEXTS = {
             "Two colleagues have stopped their work while they wait for an answer. | जवाब के इंतज़ार में दो साथियों का काम रुका हुआ है। | Do logon ka kaam jawab ke intezar me ruka pada hai. | উত্তরের অপেক্ষায় দুই সহকর্মীর কাজ থেমে আছে। | Uttorer opekkhay dui sohokormir kaj atke ache.",
             "We have a customer handover tomorrow morning and need a plan by tonight. | कल सुबह ग्राहक को काम देना है। आज रात तक रास्ता सुझाएँ। | Kal subah client ko dena hai, aaj raat tak koi raasta bata do. | কাল সকালে গ্রাহককে কাজ বুঝিয়ে দিতে হবে। আজ রাতের মধ্যে উপায় লাগবে। | Kal shokale customer ke kaj bujhai dibo, aj raat er moddhe upay bolen.",
             "This is holding up today's shift. Can you look before lunch? | आज की पाली का काम रुका है। दोपहर से पहले देख सकते हैं? | Aaj ki shift ka kaam atka hai, lunch se pehle dekh sakte ho? | আজকের পালার কাজ আটকে আছে। দুপুরের আগে দেখা যাবে? | Ajker shift er kaj atke ache, dupurer aage dekha jabe?",
+            "Please look at this today if you can. | हो सके तो आज ही देख लीजिए। | Ho sake toh aaj hi dekh lijiye. | সম্ভব হলে আজকেই দেখবেন। | Shombhob hole ajkei dekhben.",
+            "Part of our work is stuck until this is fixed. | जब तक यह ठीक नहीं होता, हमारा कुछ काम अटका रहेगा। | Jab tak ye theek nahi hota, kuch kaam atka rahega. | এটা ঠিক না হওয়া পর্যন্ত আমাদের কিছু কাজ আটকে থাকবে। | Eta thik na howa porjonto kichu kaj atke thakbe.",
+            "We have a submission due this evening. | आज शाम तक हमें जमा करना है। | Aaj shaam tak submit karna hai. | আজ সন্ধ্যার মধ্যে জমা দিতে হবে। | Aj shondhar moddhe joma dite hobe.",
+            "Our manager is asking for an answer by end of day. | हमारे मैनेजर को दिन खत्म होने से पहले जवाब चाहिए। | Manager ko din khatam hone se pehle jawab chahiye. | আমাদের ম্যানেজার দিনের শেষে উত্তর চাইছেন। | Amader manager diner sheshe uttor chaiche.",
+            "A few customers are already asking about it, please prioritise. | कुछ ग्राहक इसके बारे में पूछ रहे हैं, कृपया पहले देखें। | Kuch customers puch rahe hain, please isko pehle dekho. | কয়েকজন গ্রাহক এ নিয়ে জিজ্ঞেস করছেন, একটু আগে দেখবেন। | Koyekjon customer jiggesh korche, ektu aage dekhen.",
+            "It is slowing the team down a lot today. | आज इससे टीम का काम बहुत धीमा हो गया है। | Aaj isse team ka kaam bahut slow ho gaya hai. | আজ এর জন্য দলের কাজ অনেক ধীর হয়ে গেছে। | Aj er jonno team er kaj onek slow hoye geche.",
+            "Need this sorted before tomorrow's meeting. | कल की मीटिंग से पहले यह सुलझ जाना चाहिए। | Kal ki meeting se pehle ye sort ho jana chahiye. | কালকের মিটিংয়ের আগে এটা মিটে যাওয়া দরকার। | Kalker meeting er aage eta mitano dorkar.",
+            "Please treat it as a priority, we are losing time. | कृपया इसे प्राथमिकता दें, हमारा समय बर्बाद हो रहा है। | Please ise priority do, hamara time waste ho raha hai. | দয়া করে এটাকে অগ্রাধিকার দিন, আমাদের সময় নষ্ট হচ্ছে। | Please eta priority te rakhen, amader time noshto hocche.",
         ),
         "validation": (
             "We can continue with some of the work, but I need an answer by this afternoon. | कुछ काम कर सकते हैं लेकिन आज दोपहर तक जवाब चाहिए। | Thoda kaam chal jayega par aaj dopahar tak jawab zaroor chahiye. | কিছু কাজ এগোচ্ছে, তবে আজ বিকেলের মধ্যে উত্তর দরকার। | Kichu kaj egocche, tobe aj bikeler moddhe uttor lagbe.",
             "Our review today depends on getting this sorted out. | इसे सुलझाने के बाद ही आज की समीक्षा पूरी होगी। | Ye sort ho tabhi aaj ki review poori kar payenge. | এটা না মিটলে আজকের পর্যালোচনা শেষ হবে না। | Eta na mitle ajker review shesh hobe na.",
+            "We need it fixed before the end of today. | आज खत्म होने से पहले ठीक होना चाहिए। | Aaj khatam hone se pehle fix hona chahiye. | আজকের মধ্যেই ঠিক হওয়া দরকার। | Ajker moddhei thik howa dorkar.",
+            "Half the team is waiting on this. | आधी टीम इसका इंतज़ार कर रही है। | Aadhi team iska wait kar rahi hai. | অর্ধেক দল এর জন্য অপেক্ষা করছে। | Ordhek team er jonno wait korche.",
         ),
         "test": (
             "Our backup option lasts until the next shift starts. | दूसरा इंतज़ाम बस अगली पाली शुरू होने तक है। | Backup jugaad bas agli shift shuru hone tak hai. | বিকল্প ব্যবস্থা পরের পালা শুরু হওয়া পর্যন্তই চলবে। | Bikalpo bebostha porer shift shuru howa porjonto cholbe.",
@@ -337,10 +473,20 @@ CONTEXTS = {
             "The deadline is in a few minutes and the customer is waiting on the call. | कुछ ही मिनट बचे हैं और ग्राहक कॉल पर इंतज़ार कर रहे हैं। | Bas kuch minute bache hain aur client call par wait kar raha hai. | আর কয়েক মিনিট বাকি, গ্রাহক কলে অপেক্ষা করছেন। | Ar koyek minute baki, customer call e opekkha korche.",
             "My whole team is blocked right now and has no alternative. | इस समय पूरी टीम का काम बंद है और कोई दूसरा रास्ता नहीं है। | Puri team ka kaam abhi band hai, koi aur option nahi. | পুরো দলের কাজ এখন বন্ধ, অন্য কোনো ব্যবস্থা নেই। | Pura team er kaj ekhon bondho, onno upay nai.",
             "Please call back immediately. We cannot continue with the customer in front of us. | अभी वापस कॉल करें। ग्राहक सामने है और हम अगला कदम नहीं ले पा रहे। | Abhi callback karo please, customer saamne hai aur hum aage nahi ja pa rahe. | এখুনি ফিরতি ফোন করুন। গ্রাহক সামনে আছেন, আমরা এগোতে পারছি না। | Ekhoni phone koren, customer shamne ache, amra agate partesi na.",
+            "This is an emergency, nothing works right now. | यह आपात स्थिति है, अभी कुछ भी काम नहीं कर रहा। | Emergency hai, abhi kuch bhi kaam nahi kar raha. | এটা জরুরি অবস্থা, এখন কিছুই কাজ করছে না। | Emergency, ekhon kichui kaj korche na.",
+            "All our sales have stopped this minute. | इस समय हमारी सारी बिक्री बंद हो गई है। | Is waqt hamari saari sales band ho gayi hai. | এই মুহূর্তে আমাদের সব বিক্রি বন্ধ হয়ে গেছে। | Ei muhurte amader shob bikri bondho hoye geche.",
+            "We are losing money every minute, please help immediately. | हर मिनट पैसे का नुकसान हो रहा है, तुरंत मदद करें। | Har minute paisa doob raha hai, turant help karo. | প্রতি মিনিটে টাকার ক্ষতি হচ্ছে, এখনই সাহায্য করুন। | Proti minute taka loss hocche, ekhuni help koren.",
+            "Nobody in the office can work at all right now. | अभी दफ्तर में कोई भी काम नहीं कर पा रहा। | Abhi office mein koi bhi kaam nahi kar pa raha. | এখন অফিসে কেউই কাজ করতে পারছে না। | Ekhon office e keu kaj korte parche na.",
+            "Please escalate this right away, it cannot wait. | इसे तुरंत ऊपर भेजिए, यह रुक नहीं सकता। | Ise turant escalate karo, ye wait nahi kar sakta. | এখনই বিষয়টা উপরে জানান, অপেক্ষা করা যাবে না। | Ekhuni escalate koren, wait kora jabe na.",
+            "Our service is completely down for every user. | हमारी सेवा सभी उपयोगकर्ताओं के लिए पूरी तरह बंद है। | Hamari service sab users ke liye poori tarah down hai. | আমাদের সেবা সব ব্যবহারকারীর জন্য পুরোপুরি বন্ধ। | Amader service shob user er jonno puro down.",
+            "Need someone on this in the next fifteen minutes. | अगले पंद्रह मिनट में कोई इसे देखे। | Agle pandrah minute mein koi isko dekho please. | পরের পনেরো মিনিটের মধ্যে কেউ এটা দেখুন। | Porer ponero minute er moddhe keu eta dekhen.",
+            "Critical: everything is blocked and customers are complaining now. | गंभीर: सब कुछ रुका है और ग्राहक अभी शिकायत कर रहे हैं। | Critical hai: sab ruka hai aur customers abhi complain kar rahe hain. | গুরুতর: সব আটকে আছে আর গ্রাহকেরা এখনই অভিযোগ করছেন। | Critical: shob atke ache ar customer ra ekhoni complain korche.",
         ),
         "validation": (
             "The team on duty has no way to continue at this moment. | ड्यूटी पर मौजूद टीम के पास इस समय आगे बढ़ने का रास्ता नहीं है। | Duty wali team abhi kuch bhi aage nahi kar pa rahi. | দায়িত্বে থাকা দলটি এই মুহূর্তে কোনোভাবেই এগোতে পারছে না। | Duty te thaka team ekhon konobhabei agate parche na.",
             "People are lining up and we need a response before we can serve the next person. | लोग कतार में हैं और अगले व्यक्ति की मदद करने से पहले आपके जवाब की जरूरत है। | Line lag gayi hai, aapke jawab ke bina agle customer ka kaam nahi hoga. | মানুষ সারিতে দাঁড়িয়ে আছেন। উত্তর না পেলে পরের জনের কাজ শুরু করতে পারব না। | Lokjon line e daray, uttor chara porer joner kaj shuru hobe na.",
+            "Urgent, everything is down at this moment. | अत्यावश्यक, इस पल सब कुछ बंद है। | Urgent hai, abhi sab kuch down hai. | অত্যন্ত জরুরি, এই মুহূর্তে সব বন্ধ। | Khub urgent, ekhon shob bondho.",
+            "Customers are stuck at the counter right now. | ग्राहक अभी काउंटर पर फँसे हुए हैं। | Customers abhi counter pe phase hue hain. | গ্রাহকেরা এখন কাউন্টারে আটকে আছেন। | Customer ra ekhon counter e atke ache.",
         ),
         "test": (
             "Please treat this as an active interruption. The usual fallback is also unavailable. | यह अभी का व्यवधान है। सामान्य वैकल्पिक रास्ता भी बंद है। | Rukawat abhi chal rahi hai, jo backup rehta hai woh bhi nahi chal raha. | কাজ এই মুহূর্তে বন্ধ। নিয়মিত বিকল্প ব্যবস্থাও নেই। | Kaj ei muhurte bondho, normal backup tao nai.",
@@ -393,6 +539,14 @@ def writing_script(text):
     raise ValueError("Ticket contains no recognized letters")
 
 
+def context_for(options, split, category_index, family_index):
+    """Pick a family's urgency wording. Training and validation spread families over every phrase.
+    The test split keeps its original order so its rows stay identical across corpus versions."""
+    if split == "test":
+        return options[(category_index + family_index) % len(options)]
+    return options[(category_index * 5 + family_index) % len(options)]
+
+
 def generate_samples():
     sample_number = 0
     for category_index, (category, issue_text) in enumerate(ISSUES.items()):
@@ -406,8 +560,7 @@ def generate_samples():
         for family_index, (family, split) in enumerate(zip(issue_families, splits, strict=True)):
             scenario, *localized_issue = family.splitlines()
             for urgency, split_contexts in CONTEXTS.items():
-                options = split_contexts[split]
-                prompt = options[(category_index + family_index) % len(options)]
+                prompt = context_for(split_contexts[split], split, category_index, family_index)
                 if category == "security" and urgency == "urgent":
                     prompt = SECURITY_URGENT.get(scenario, prompt)
                 localized_context = prompt.split(" | ")
@@ -430,14 +583,48 @@ def generate_samples():
                     }
 
 
+def generate_extra():
+    """Training-only rows: every extra family with each urgency, using the training wording."""
+    sample_number = 0
+    for category_index, (category, issue_text) in enumerate(EXTRA_ISSUES.items()):
+        for family_index, family in enumerate(issue_text.strip().split("\n\n")):
+            scenario, *localized_issue = family.splitlines()
+            for urgency, split_contexts in CONTEXTS.items():
+                options = split_contexts["train"]
+                localized_context = options[(category_index * 3 + family_index + 7) % len(options)].split(" | ")
+                for language, issue, context in zip(FORMS, localized_issue, localized_context, strict=True):
+                    subject, opening = issue.split(" | ", 1)
+                    body = f"{context} {opening}" if (category_index + family_index) % 3 == 0 else f"{opening} {context}"
+                    sample_number += 1
+                    yield {
+                        "sample_id": f"extra-{sample_number:03d}",
+                        "scenario_group": f"extra-{category}-{scenario}",
+                        "split": "train",
+                        "subject": subject,
+                        "body": body,
+                        "language": language,
+                        "script": writing_script(f"{subject} {body}"),
+                        "category": category,
+                        "urgency": urgency,
+                    }
+
+
+def write_jsonl(path, records):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="\n") as output:
+        for record in records:
+            output.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+
 def main():
     records = list(generate_samples())
     if len(records) != 600:
         raise ValueError(f"Expected 600 tickets, got {len(records)}")
-    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with OUTPUT_PATH.open("w", encoding="utf-8", newline="\n") as output:
-        for record in records:
-            output.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
+    extra = list(generate_extra())
+    if len(extra) != 225:
+        raise ValueError(f"Expected 225 extra training tickets, got {len(extra)}")
+    write_jsonl(OUTPUT_PATH, records)
+    write_jsonl(EXTRA_PATH, extra)
 
 
 if __name__ == "__main__":

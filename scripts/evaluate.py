@@ -1,9 +1,10 @@
-"""Evaluate labels and routing from the versioned sample dataset."""
+"""Evaluate labels and routing from the versioned sample dataset and optional independent holdout files."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import shlex
 import sys
 from collections import Counter
@@ -18,8 +19,10 @@ from app.classification import (
     Classifier,
     Sample,
     load_sample_rows,
+    load_training_extra,
 )
 from app.routing import select_route
+from app.settings import Settings
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +33,10 @@ SPLIT_LABELS = {
     "all": "Full sample, including training and validation",
     "validation": "Validation",
     "test": "Held-out test",
+}
+HOLDOUT_LABELS = {
+    "fresh_holdout": "Independent fresh set, written without seeing the training data",
+    "tester_tickets": "Bilingual tester tickets",
 }
 
 ROUTING_CHECKS = (
@@ -60,6 +67,24 @@ def writing_form(sample: Sample) -> str:
     if sample.language == "hi":
         return "Hinglish" if sample.script == "latin" else "Hindi native"
     return "Banglish" if sample.script == "latin" else "Bangla native"
+
+
+def load_holdout(path: Path) -> list[Sample]:
+    """Labelled JSON Lines written outside the sample plan. Each file is reported as its own section."""
+    split = f"holdout:{path.stem}"
+    rows = []
+    with path.open(encoding="utf-8-sig") as stream:
+        for number, line in enumerate((line for line in stream if line.strip()), start=1):
+            record = json.loads(line)
+            rows.append(Sample(
+                sample_id=str(record.get("sample_id") or f"{path.stem}-{number:03d}"), scenario_group=split, split=split,
+                subject=record["subject"], body=record["body"], language=record["language"],
+                script=record["script"], category=record["category"], urgency=record["urgency"],
+            ))
+    if not rows:
+        raise ValueError(f"{path} has no tickets.")
+    SPLIT_LABELS[split] = HOLDOUT_LABELS.get(path.stem, path.stem)
+    return rows
 
 
 def validate_plan(samples: list[Sample]) -> None:
@@ -105,7 +130,10 @@ def evaluate_rows(
 
 
 def render_split(results: list[Result], split: str) -> list[str]:
-    rows = [result for result in results if split == "all" or result.sample.split == split]
+    rows = [
+        result for result in results
+        if result.sample.split == split or (split == "all" and not result.sample.split.startswith("holdout:"))
+    ]
     sections = [("All", rows)]
     sections.extend(
         (name, [row for row in rows if row.sample.language == code])
@@ -195,7 +223,9 @@ def render_routing_checks(classifier: Classifier, threshold: float) -> tuple[lis
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, default=ROOT / "data" / "tickets.jsonl")
-    parser.add_argument("--threshold", type=float, default=0.45, help="Confidence threshold for routing")
+    parser.add_argument("--extra", type=Path, action="append", help="Training-only rows; repeatable (default: the files the app uses)")
+    parser.add_argument("--holdout", type=Path, action="append", default=[], help="Labelled JSON Lines reported on its own; repeatable")
+    parser.add_argument("--threshold", type=float, default=0.55, help="Confidence threshold for routing")
     parser.add_argument("--split", choices=tuple(SPLIT_LABELS), action="append", help="Report only these splits")
     parser.add_argument("--output", type=Path, help="Write the Markdown report to this path")
     args = parser.parse_args()
@@ -206,20 +236,37 @@ def main() -> int:
         validate_plan(samples)
         splits = args.split or list(SPLIT_LABELS)
         selected = [sample for sample in samples if "all" in splits or sample.split in splits]
-        classifier = Classifier(args.dataset)
-        no_script = Classifier(args.dataset, use_script_evidence=False)
+        args.extra = args.extra or list(Settings().training_extra)
+        extra_rows = load_training_extra(args.extra, samples)
+        for path in args.holdout:
+            holdout = load_holdout(path)
+            selected.extend(holdout)
+            splits.append(holdout[0].split)
+        classifier = Classifier(args.dataset, extra=args.extra)
+        no_script = Classifier(args.dataset, extra=args.extra, use_script_evidence=False)
         results = evaluate_rows(classifier, no_script, selected, args.threshold)
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
     digest = hashlib.sha256(args.dataset.read_bytes()).hexdigest()
+    extra_notes = [
+        f"- Training-only rows: {len(load_sample_rows(path))} from `{path.name}`, SHA-256 `{hashlib.sha256(path.read_bytes()).hexdigest()}`"
+        for path in args.extra if path.is_file()
+    ] or ["- No training-only rows"]
+    holdout_notes = [
+        f"- Holdout `{path.as_posix()}` SHA-256 `{hashlib.sha256(path.read_bytes()).hexdigest()}`" for path in args.holdout
+    ]
     rerun_command = shlex.join(["python", "-m", "scripts.evaluate", *sys.argv[1:]])
     lines = [
         "# Ticket classification evaluation", "",
         f"- Dataset SHA-256 `{digest}`",
+        *extra_notes,
+        *holdout_notes,
         f"- Reproduce with `{rerun_command}`",
         f"- scikit-learn {version('scikit-learn')} and py3langid {version('py3langid')}",
-        "- Training rows only. Character 2–5-grams, word 1–2-grams for category and urgency, and logistic regression with C=8.",
+        "- Trained on the train split and the extra rows only. Character 2–5-grams, word 1–2-grams for category and urgency, and logistic regression with C=8.",
+        f"- Confidence scores are calibrated on the validation split (temperature {classifier.temperatures['category']:.2f} for category, "
+        f"{classifier.temperatures['urgency']:.2f} for urgency). Calibration changes confidence, not the predicted label.",
         f"- Routing tests use the default category queues and a confidence gate of {args.threshold:.2f}.",
         "- The assignment target is 95% language accuracy on the full sample. The held-out test estimates performance on unseen synthetic scenarios.",
         "- Evaluating real tickets is necessary to estimate production accuracy.",

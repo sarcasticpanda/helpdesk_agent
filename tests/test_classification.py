@@ -41,6 +41,7 @@ def test_missing_samples_preserve_script_and_abstain(tmp_path):
     assert prediction.script == "bengali"
     assert (prediction.language, prediction.category, prediction.urgency) == (None, None, None)
     assert (prediction.language_confidence, prediction.category_confidence, prediction.urgency_confidence) == (0, 0, 0)
+    assert not Classifier(tmp_path / "missing.jsonl").ready
 
 
 def test_training_ignores_heldout_labels_and_accepts_a_typo(tmp_path):
@@ -57,6 +58,7 @@ def test_training_ignores_heldout_labels_and_accepts_a_typo(tmp_path):
     write_samples(dataset, [*training, heldout])
 
     classifier = Classifier(dataset)
+    assert classifier.ready
     expected = classifier.predict("", heldout["body"])
     assert expected.script == "latin"
     assert (expected.language, expected.category, expected.urgency) == ("bn", "account", "urgent")
