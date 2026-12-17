@@ -10,19 +10,65 @@ from .labels import CATEGORIES, LANGUAGES, LABELS, QUEUES, SCRIPTS, URGENCIES  #
 DEFAULT_QUEUES = {"billing": "billing", "technical": "technical", "security": "security", "account": "account", "other": "general"}
 MATCH_FIELDS = ("language", "script", "category", "urgency")
 
-ACCOUNT_TERM = r"(?:accounts?|acounts?|accnt|acct|login\s+id)"
-COMPROMISE_TERM = r"(?:hack(?:ed|d)?|compromis(?:ed|e))"
-INCIDENT = re.compile(
-    rf"\b(?:{ACCOUNT_TERM}[^.!?\n]{{0,30}}\b{COMPROMISE_TERM}|"
-    rf"{COMPROMISE_TERM}[^.!?\n]{{0,25}}\b{ACCOUNT_TERM}|ransom\s*ware)\b|"
-    r"(?:खाता|खाते|अकाउंट|एकाउंट).{0,25}(?:हैक|कब्ज़ा)|र[ैे]नसमवेयर|"
-    r"(?:অ্যাকাউন্ট|একাউন্ট).{0,25}(?:হ্যাক|দখল)|র‍?্যান্?সমওয়্যা?র",
-    re.IGNORECASE,
+
+def _pattern(source: str) -> re.Pattern:
+    """Compile after NFKC so patterns match the normalised ticket text (for example Bengali য় and Devanagari ज़)."""
+    return re.compile(unicodedata.normalize("NFKC", source), re.IGNORECASE)
+
+
+# Words people use for "my account", including short forms (acc, a/c, id) and Hindi and Bangla spellings.
+ACCOUNT_TERM = (
+    r"(?:\b(?:accounts?|acounts?|accnt|acct|acc|a/c|ids?|login(?:\s+id)?|profile|khata|khate|akaunt|ekaunt)\b"
+    r"|खाता|खाते|अकाउंट|एकाउंट|अकॉउंट|आईडी|आइडी|प्रोफ़?ाइल|লগইন|অ্যাকাউন্ট|একাউন্ট|এ্যাকাউন্ট|আইডি|প্রোফাইল)"
 )
-EDUCATIONAL = re.compile(
-    rf"\b(?:what is|how to prevent|training (?:session|exercise)|awareness training|practice example|our simulation|"
-    rf"{ACCOUNT_TERM} (?:was |is )?not {COMPROMISE_TERM}|no ransomware)\b|(?:क्या है|की ट्रेनिंग|की जानकारी|কীভাবে ঠেকাব|কী জিনিস|প্রশিক্ষণ)",
-    re.IGNORECASE,
+# Taking an account over: hacked (and common misspellings), compromised, taken over, captured.
+COMPROMISE_TERM = (
+    r"(?:\b(?:hack(?:ed|d|ing|er)?|hak|compromis(?:ed|e)|taken\s+over|took\s+over|hijack(?:ed)?|kabz?j?a|dokhol"
+    r"|control\s+niye\s+ni\w*|niye\s+ni(?:se|yeche|lo))\b"
+    r"|हैक|हेक|कब्ज़?ा|हाईजैक|হ্যাক|হেক|দখল|নিয়ন্ত্রণ)"
+)
+RANSOMWARE = r"(?:\bransome?[\s-]?w[ae]re?s?\b|र[ैे](?:ं|न|ंन)्?सम\s?वे[यअ]र|(?:র\u200d?্যা|রে|রা)ন্?সা?মওয়(?:্যা|া)র)"
+INCIDENT = _pattern(
+    rf"{ACCOUNT_TERM}[^.!?\n।]{{0,30}}{COMPROMISE_TERM}|{COMPROMISE_TERM}[^.!?\n।]{{0,30}}{ACCOUNT_TERM}|{RANSOMWARE}"
+)
+# Someone else changed the password or recovery details, described without the word "hacked".
+SOMEONE = r"(?:\b(?:someone|somebody|kisi\s*ne|koi\s+aur|onno\s+keu|keu|hacker)\b|किसी\s*ने|कोई\s+और|हैकर|কেউ|হ্যাকার)"
+CREDENTIAL = r"(?:\b(?:password|passcode|pin|recovery\s+(?:e-?mail|mail|phone|number)|e-?mail|otp)\b|पासवर्ड|ईमेल|পাসওয়ার্ড|ইমেইল|ইমেল)"
+CHANGED = (
+    r"(?:\b(?:changed|is\s+changing|badal\s*(?:diya|di|dia|raha|rha|rhe)|change\s*(?:kar|kr)\s*(?:diya|di|dia|raha|rha|rhe)"
+    r"|bodl[ae]\s*(?:dise|diyeche|disse|dicche|felse)|change\s*kore\s*(?:dise|diyeche|dicche|felse|felche))\b"
+    r"|बदल\s*(?:दिया|दी|रहा|रहे)|बदले?\s+दिए|বদলে\s*দি\S*|বদলে\s*ফেল\S*)"
+)
+SOMEONE_ELSE = r"(?:\b(?:some(?:one|body)\s+else|koi\s+aur|kisi\s+aur|onno\s+keu|stranger)\b|कोई\s+और|किसी\s+और|অন্য\s+কেউ|অপরিচিত\s+কেউ)"
+USING = r"(?:\b(?:using|uses|logged\s+in(?:to)?|logging\s+in|login\s+(?:kar|kr|kor)\w*|use\s+(?:kar|kr|kor)\w*|chala\s+raha)\b|चला\s+रहा|लॉगिन\s+कर|লগইন\s+কর|ব্যবহার\s+কর|ঢুক)"
+TAKEOVER = _pattern(
+    rf"{SOMEONE}[^.!?\n।]{{0,80}}{CREDENTIAL}[^.!?\n।]{{0,40}}{CHANGED}|{SOMEONE}[^.!?\n।]{{0,80}}{CHANGED}[^.!?\n।]{{0,40}}{CREDENTIAL}"
+    rf"|{SOMEONE_ELSE}[^.!?\n।]{{0,40}}{USING}[^.!?\n।]{{0,40}}{ACCOUNT_TERM}|{SOMEONE_ELSE}[^.!?\n।]{{0,40}}{ACCOUNT_TERM}[^.!?\n।]{{0,40}}{USING}"
+)
+# Files encrypted together with a payment demand is ransomware even when the word itself is missing.
+ENCRYPTED = _pattern(r"\bencrypt\w*|\.lock(?:ed|bit)\b|\block\s*bit\b|एन्?क्रिप्ट|এনক্রিপ্ট")
+RANSOM_DEMAND = _pattern(
+    r"\b(?:ransom|bitcoin|btc|crypto|decrypt\w*|taka\s+cha\w*|paise?\s+maa?ng\w*)\b|फिरौती|पैसे\s+मा[ँं]?ग|মুক্তিপণ|টাকা\s+চা"
+)
+# Questions, training and denials are not incidents, unless the same ticket shows harm happening.
+EDUCATIONAL = _pattern(
+    r"\b(?:what\s+is|what\s+if|how\s+(?:to|do\s+(?:i|we|you)|can\s+(?:i|we|you))\s+(?:prevent|protect|avoid|stop|stay\s+safe|secure)"
+    r"|ways?\s+to\s+(?:prevent|protect|avoid)|prevention\s+tips|best\s+practices|awareness|training|workshop|simulation|practice\s+example"
+    r"|drill|(?:get|be)\s+hacked\s+if|kya\s+(?:hai|hota)|kaise\s+bach\w*|se\s+bach\w*|bachne|ja+nkari|sikha\w*|kivabe\s+(?:bach|theka)\w*"
+    r"|bachar\s+upay|theke\s+bach\w*|ki\s+jinish|ki\s*\?)"
+    r"|क्या\s+है|कैसे\s+बच|से\s+बच|बचने|बचाव|जानकारी|ट्रेनिंग|प्रशिक्षण|सिखा|কী\s+জিনিস|কী\s*\?|ক[িী]ভাবে\s+(?:ঠেকা|বাঁচ)"
+    r"|বাঁচার\s+উপায়|থেকে\s+বাঁচ|প্রশিক্ষণ|ট্রেনিং|সচেতন"
+)
+DENIAL = _pattern(
+    r"\b(?:(?:not|never)\s+(?:been\s+)?(?:hacked|compromised)|(?:wasn'?t|isn'?t|hasn'?t\s+been)\s+(?:hacked|compromised)|no\s+ransomware"
+    r"|hack\s*(?:nahi|nahin|nhi|na)\s*(?:hua|hui|hoga|kiya|ki)?|hack\s*(?:hoy\s*ni|hoyni|hoy\s*nai|hoini)"
+    r"|nothing\s+(?:has\s+)?happened|kuch\s+nahi\s+hua|kichu\s+(?:hoy\s*nai|hoyni)|just\s+asking|no\s+problem\s+(?:yet|now|right\s+now)"
+    r"|abhi\s+koi\s+problem\s+nahi)"
+    r"|हैक\s*नहीं|कुछ\s+नहीं\s+हुआ|হ্যাক\s*(?:হয়নি|হয়\s*নি|হয়\s*নাই)|কিছু\s+হয়নি"
+)
+HARM = _pattern(
+    r"\b(?:encrypt\w*|ransom\s+note|bitcoin|btc|locked\s+out|can(?:no|')?t\s+(?:log|sign)\s*in|still\s+logged\s+in|ekhono|abhi\s+bhi"
+    r"|dhukte\s+par(?:chi|tesi|ci)\s+na|login\s+nahi\s+ho)\b|फिरौती|মুক্তিপণ|अभी\s+भी|এখনো|এনক্রিপ্ট|एन्?क्रिप्ट"
 )
 
 
@@ -34,10 +80,15 @@ class Decision:
 
 
 def is_security_incident(subject: str, body: str) -> bool:
-    for clause in re.split(r"[.!?\n।]+", unicodedata.normalize("NFKC", f"{subject}\n{body}")):
-        if INCIDENT.search(clause) and not EDUCATIONAL.search(clause):
-            return True
-    return False
+    """A hacked or taken-over account, or ransomware, in any of the five writing forms."""
+    text = unicodedata.normalize("NFKC", f"{subject}\n{body}")
+    reported = any(
+        (INCIDENT.search(clause) or TAKEOVER.search(clause)) and not EDUCATIONAL.search(clause) and not DENIAL.search(clause)
+        for clause in re.split(r"[.!?\n।]+", text)
+    )
+    if not reported and not (ENCRYPTED.search(text) and RANSOM_DEMAND.search(text)):
+        return False
+    return not ((EDUCATIONAL.search(text) or DENIAL.search(text)) and not HARM.search(text))
 
 
 def select_route(prediction: Classification, subject: str, body: str, rules: list[dict], threshold: float) -> Decision:

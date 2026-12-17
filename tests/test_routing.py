@@ -27,6 +27,57 @@ def test_benign_context_does_not_force_security_escalation(message):
     assert not is_security_incident("Question", message)
 
 
+# Phrasings reported by the bilingual testers (English–Hindi, Hindi–Bangla, Bangla–English) on 17 Dec.
+REAL_INCIDENTS = [
+    "my id is hacked", "My profile has been hacked", "my gmail id got hacked", "acc hacked pls help", "my a/c is hacked",
+    "my account was taken over", "Someone else is using my account and changed my password and recovery email.",
+    "All files now have a .lockbit extension and a note asks for 0.5 BTC.", "Someone else is using my account right now.",
+    "koi aur mere account se login kar raha hai", "অন্য কেউ আমার অ্যাকাউন্টে লগইন করছে",
+    "meri id hack ho gayi", "mera acc kisi ne hack kr liya", "mera khata hack ho gaya", "mera akaunt hack ho gaya",
+    "mera account hak ho gaya", "ransomwere aa gaya", "files encrypt ho gayi aur ransom maang rahe hain",
+    "kisi ne mera account le liya, password badal diya",
+    "मेरी आईडी हैक हो गई", "मेरा एकाउंट हेक हो गया", "किसी ने हैक कर लिया मेरा अकाउंट",
+    "हैकर ने मेरे अकाउंट में घुसकर पासवर्ड बदल दिया", "किसी ने मेरी लॉगिन आईडी पर कब्जा कर लिया",
+    "सारे कंप्यूटर पर रैंसमवेयर आ गया",
+    "amar id hack hoye gese", "amar acc hack hoise", "amar fb id hack korse", "keu amar account er control niye nise",
+    "amar account onno keu niye nise, password change kore dise", "ransomeware dhukse", "sob file encrypt kore taka chaitese",
+    "আমার আইডি হ্যাক হয়েছে", "আমার এ্যাকাউন্ট হ্যাক হয়েছে", "অ্যাকাউন্ট হেক হয়েছে", "হ্যাকার আমার অ্যাকাউন্ট নিয়ে নিছে",
+    "কেউ আমার অ্যাকাউন্টে ঢুকে পাসওয়ার্ড বদলে দিছে", "অ্যাকাউন্টের নিয়ন্ত্রণ অন্য কেউ নিয়ে নিয়েছে",
+    "র‍্যানসমওয়ার হামলা হয়েছে", "রেনসমওয়্যার হামলা হয়েছে", "সব ফাইল এনক্রিপ্ট করে টাকা চাইছে",
+    "We did ransomware training last month, but now our files are encrypted and there is a ransom note.",
+]
+NOT_INCIDENTS = [
+    "my account wasn't hacked, just locked", "How do I prevent ransomware?", "How can we protect our office from ransomware?",
+    "Can my account get hacked if I use public wifi?", "Ransomware awareness session for staff",
+    "How to prevent ransomware? I read news about ransomware attacks. Nothing happened to us, just asking.",
+    "Can someone change my password? I forgot it.", "Can someone log in to my account and fix the settings for me?", "I changed my password yesterday and now the app asks for it again.",
+    "mera account hack nahi hua, bas password bhul gaya", "ransomware se bachne ke liye kya karna chahiye?",
+    "ransomware kya hai?", "ransomware ki training chahiye", "ransomware ki jankari chahiye",
+    "staff ko sikhana chahte hai ki account hack hone se kaise bachaye, abhi koi problem nahi hai",
+    "मेरा अकाउंट हैक नहीं हुआ है, बस पासवर्ड भूल गया", "अकाउंट हैक होने से कैसे बचें?", "रैनसमवेयर से कैसे बचें?",
+    "मेरे बैंक खाते से पैसे कट गए, किसी ने हैक नहीं किया बस डबल चार्ज हुआ",
+    "account hack hoyni, password bhule gechi", "amar account hack hoy nai", "ransomware ki?", "ransomware kivabe thekabo?",
+    "staff der ransomware training dite chai", "ransomware theke kivabe bachbo? amader kichu hoy nai",
+    "অ্যাকাউন্ট হ্যাক হয়নি, শুধু পাসওয়ার্ড ভুলে গেছি", "র‍্যানসমওয়্যার কী?", "র‍্যানসমওয়্যার কিভাবে ঠেকাবো?",
+    "অ্যাকাউন্ট হ্যাক হওয়া থেকে কীভাবে বাঁচব?", "র‍্যানসমওয়্যার থেকে বাঁচার উপায় কী? আমাদের কিছু হয়নি",
+]
+
+
+@pytest.mark.parametrize("message", REAL_INCIDENTS)
+def test_everyday_spellings_of_incidents_escalate(message):
+    assert is_security_incident("Help", message)
+
+
+@pytest.mark.parametrize("message", NOT_INCIDENTS)
+def test_questions_training_and_denials_do_not_escalate(message):
+    assert not is_security_incident("Question", message)
+
+
+def test_a_question_in_the_subject_covers_the_body():
+    assert not is_security_incident("Question about ransomware", "How do we prevent it at our office?")
+    assert is_security_incident("Ransomware question", "Too late, every file is encrypted and they want bitcoin.")
+
+
 def test_first_matching_rule_and_confidence_gate():
     billing = Classification("en", "latin", "billing", "normal", 0.9, 0.85, 0.7)
     rules = [{"language": None, "script": None, "category": "billing", "urgency": None, "name": "Billing triage", "queue": "general"}]
