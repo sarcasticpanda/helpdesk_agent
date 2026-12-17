@@ -1,6 +1,6 @@
 # Deskline multilingual helpdesk
 
-Deskline is a self-hosted helpdesk for English, Hindi, and Bangla, including Hinglish and Banglish. It accepts web and JSON tickets, routes them to team queues, and supports editable replies, internal notes, status changes, SLA tracking, routing reports, and cross-team sharing and approvals. This is the `0.2.0` development build for the Cehpoint assessment.
+Deskline is a self-hosted helpdesk for English, Hindi, and Bangla, including Hinglish and Banglish. It accepts web and JSON tickets, routes them to team queues, and supports editable replies, internal notes, status changes, SLA tracking, routing reports, and cross-team sharing and approvals. This is the `0.3.0` development build for the Cehpoint assessment.
 
 ## What we are building
 
@@ -44,6 +44,8 @@ Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run:
 uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
+The first start creates `.venv`, may download Python 3.12, trains the classifier, and loads the 600 sample tickets. This takes a minute or two, and later starts are faster. Wait for `Application startup complete`, then open `http://127.0.0.1:8000`.
+
 For this installation, staff credentials are generated in `runtime/staff-setup.txt` and the database is `runtime/helpdesk.db`. Both files stay local. The server can be stopped with `Ctrl+C`.
 
 ### Staff accounts
@@ -80,7 +82,7 @@ When the endpoint is Ollama (port 11434 or a host named `ollama`), the app calls
 
 1. Open **Request support** and submit a fresh ticket. Keep its private thread link for the customer view.
 2. Use **Staff sign-in** as `agent`, who works in every team, and open **Queues**. Search for the ticket number. A reported hacked account or ransomware case should appear as Urgent in Security.
-3. Open the ticket. Change the queue with a reason to transfer it and report a routing correction. Under **Correct initial queue**, choose **Initial route was right (operational transfer)** when the initial queue was correct and the case simply needs another team.
+3. Open the ticket. Under **Ownership**, open **Transfer to another team**, pick the team in **Send to**, and give a reason. Answer **Was the first route right?**: say yes when the first team was right and the case simply needs another team (a handoff), or no when the first route was a mistake (a routing correction, counted in Reports).
 4. Generate a draft, edit the reply, then send it. Open the private thread link to see the exact customer-visible reply. Use **Add internal note** for staff-only messages.
 5. Use **Reports** to check routing reviews and response times. Sign in as `admin` and open **Routing** to edit routing rules, share rules, or the Triage confidence threshold.
 
@@ -115,10 +117,10 @@ Each queue belongs to a team, and staff open only their teams' tickets. Use a se
 
 ## Configure, verify, and troubleshoot
 
-- Set `HELPDESK_SEED_SAMPLES=0` before the first start for an empty installation with only the `admin` and `agent` accounts. Keep the sample data for assessment review.
+- Set `HELPDESK_SEED_SAMPLES=0` before the first start for an empty installation with only the `admin` and `agent` accounts. Keep the sample data for assessment review. In PowerShell, set a variable with `$env:HELPDESK_SEED_SAMPLES = '0'` before the `uv run` command. In Git Bash, put it in front of the command.
 - Set `HELPDESK_<USERNAME>_PASSWORD` before the first start to supply your own password for an account, for example `HELPDESK_ADMIN_PASSWORD` or `HELPDESK_SECURITY_LEAD_PASSWORD`. Generated credentials are written only to the setup file. An existing database keeps its current accounts.
 - The local install binds to loopback. A shared pilot needs an HTTPS endpoint and `HELPDESK_SECURE_COOKIES=1`. Set it in the native Python environment or Compose `.env` file.
-- `http://127.0.0.1:8000/health` checks app and database startup. If drafting fails, check the model endpoint, model name, and model pull. The ticket editor still accepts manual replies.
+- `/health` on the port you started, for example `http://127.0.0.1:8000/health`, checks app and database startup and whether the classifier trained. If drafting fails, check the model endpoint, model name, and model pull. The ticket editor still accepts manual replies.
 - Run `docker compose logs helpdesk` when Compose fails to start. If port 8000 is occupied, set `HELPDESK_PORT=8876` in a local `.env` file and open `http://127.0.0.1:8876`. For native Python, change the `--port` argument.
 - Run `uv run --locked python -m pytest` for the automated tests and `uv run --locked python -m scripts.evaluate` for the dataset evaluation.
 
@@ -129,8 +131,13 @@ Use `docker compose down` to stop and uninstall the Compose containers while ret
 1. [Requirements and reviewer checks](docs/REQUIREMENTS.md) records what Cehpoint asked for, the grading rubric, and the portal schedule.
 2. [Architecture and diagrams](docs/ARCHITECTURE.md) covers the customer and staff screens, data flows, database model, routing rules, and code layout.
 3. [Teams, people, and cross-team work](docs/TEAMS_AND_ACCESS.md) covers roles, ticket access, transfers, sharing, approvals, and notifications.
-4. [Dataset and evaluation](docs/DATA_AND_EVALUATION.md) covers the 600 labelled tickets, accuracy calculations, and reply review.
+4. [Dataset and evaluation](docs/DATA_AND_EVALUATION.md) covers the 600 labelled tickets, the training-only rows, the blind fresh holdout, the Security rule, and reply review.
 5. [Platform and model decisions](docs/PLATFORM_AND_MODELS.md) covers deployment, misspellings, code-switching, and the future speech pilot.
-6. [Measured accuracy](docs/ACCURACY.md) reports full-sample and held-out results.
-7. [Browser test record](docs/BROWSER_TEST.md) covers a click-through of the customer and staff pages in all five writing forms, and the problems it found.
-8. [Five-day implementation checklist](docs/superpowers/plans/2026-12-15-helpdesk.md) tracks build and release work.
+6. [Measured accuracy](docs/ACCURACY.md) reports full-sample, validation, held-out and fresh-holdout results per language, with romanised writing shown separately. Rebuild it with `uv run --locked python -m scripts.evaluate --holdout data/fresh_holdout.jsonl --output docs/ACCURACY.md`.
+7. [Language review](docs/LANGUAGE_REVIEW.md) records the bilingual review of the customer pages and of 20 Hindi and Bangla drafts.
+8. [Browser test record](docs/BROWSER_TEST.md) covers click-throughs of the customer and staff pages in all five writing forms, and the problems they found.
+9. [Work log](docs/WORK_LOG.md) records what was done each day and how it was checked.
+10. [Demo script](docs/DEMO_SCRIPT.md) is the five-minute walkthrough used for the video.
+11. [Implementation plans](docs/superpowers/plans/) hold the original five-day plan and the finishing plan.
+
+The data folder holds `tickets.jsonl` (the 600 labelled samples), `training_extra.jsonl` and `tester_tickets.jsonl` (training only), and `fresh_holdout.jsonl` (measurement only). Build the submission zip from a clean commit with `uv run --locked python -m scripts.package_release`.

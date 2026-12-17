@@ -61,11 +61,11 @@ Nobody can decide an approval they requested.
 
 ### Assignment
 
-Leads and admins assign a ticket to any active member of the owning team or return it to the queue. Members can only take an unassigned ticket or release their own. The assignee is notified when someone else assigns them.
+Leads and admins assign a ticket to any active member of the owning team or return it to the queue. Leads can't demote or remove themselves; an admin changes leads. Removing or deactivating a team's last lead is allowed, and the People page warns that the team has no lead. Members can only take an unassigned ticket or release their own. The assignee is notified when someone else assigns them.
 
 ### Transfer
 
-Changing the queue in **Ticket settings** transfers the ticket. The reason is required and is saved in the ticket history.
+**Transfer to another team** in the ticket's Ownership box moves the ticket. The reason is required and is saved in the ticket history.
 
 - Members of the receiving team get a notification.
 - The previous team keeps read access through a share, unless it was Triage, whose job ends at routing.
@@ -73,7 +73,7 @@ Changing the queue in **Ticket settings** transfers the ticket. The reason is re
 - A pending approval addressed to the receiving team is withdrawn, because a team can't approve its own ticket.
 - A person who loses access by transferring is returned to their queues with a notice.
 
-**Correct initial queue** decides whether the transfer also counts as a routing correction. See [Architecture](ARCHITECTURE.md#routing-flow).
+**Was the first route right?** decides whether the transfer also counts as a routing correction. People who work the ticket can also fix a wrong route without moving it, under **Correct classification** and **Route review**. See [Architecture](ARCHITECTURE.md#routing-flow).
 
 ### Sharing and share rules
 
@@ -92,7 +92,7 @@ Approvals are optional. A ticket that one team can finish on its own never needs
 - A decider must not be the requester, must not be in the owning team, and must be in the asked team or an admin.
 - Approving takes an optional note. Declining requires a note.
 - Only a **pending** approval blocks resolving. The Resolved status is disabled and the ticket says which team it is waiting for. A declined approval is a recorded outcome and does not block. The owning team decides what to do next and can send a new request.
-- The requester or an admin can withdraw a pending request. If a team change leaves nobody able to decide it, the request stays pending and the requester is notified, so nothing is approved by default.
+- The requester or an admin can withdraw a pending request, even after the requester has left the owning team. If a team change, a transfer, or someone joining the owning team leaves nobody able to decide it, the request stays pending and the requester is notified, so nothing is approved by default.
 
 ```mermaid
 stateDiagram-v2

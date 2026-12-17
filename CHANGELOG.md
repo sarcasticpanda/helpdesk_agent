@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0 — development build
+
+- Hacked-account and ransomware reports now escalate in the spellings people really use: acc, a/c, id, आईडी, আইডি, एकाउंट, এ্যাকাউন্ট, hak, हेक, कब्जा with or without the nukta, ransomware misspellings in all three scripts, both word orders, takeovers described without the word "hack", and encrypted files with a ransom demand. Questions, training requests and denials such as "ransomware se kaise bache?" or "account hack hoy nai" no longer escalate.
+- Routing coverage and accuracy improved on a blind set of 150 fresh tickets: category 62% to 76%, urgency 71% to 87%, and tickets sent to Triage from 71% to 26%. Training adds 8 more urgency phrasings per level, 15 new issue families (`data/training_extra.jsonl`), and 90 realistic tickets from bilingual testers (`data/tester_tickets.jsonl`). The 600 samples and the test split are unchanged.
+- Confidence scores are calibrated on the validation split, and the default Triage gate is now 0.55. Migration 004 moves an untouched 0.45 to 0.55.
+- Added the blind fresh holdout (`data/fresh_holdout.jsonl`) to the evaluation report, and `--extra` and `--holdout` options to `scripts.evaluate`.
+- Reworded the Hindi and Bangla customer pages after a bilingual review. For example, the "Open" status now reads as received (दर्ज हो गया, জমা হয়েছে) instead of "open like a shop", and form errors say what to do. Rate-limit, not-found and server errors, the page title, navigation label and description are now translated too.
+- The customer page confirms that the ticket was received. A ticket written without picking a page language opens its receipt in the language it was written in.
+- Message times show in the reader's own time zone and language, with UTC as the fallback.
+- `/health` reports whether the classifier trained all three models. API documentation pages are no longer served, and HTTPS deployments send Strict-Transport-Security.
+- Reply drafts follow rules from a bilingual review of 20 Hindi and Bangla drafts: write as the support team using aap or apni, use everyday words, believe the customer, acknowledge their deadline, never claim work was done or promise a time, feature or service, and use [AGENT: …] placeholders for unknown facts. Each writing form has two worked examples, and each category says what to ask for next. A draft that loops, uses the wrong script, or answers a Hinglish or Banglish customer in English is retried once and otherwise reported, so the agent never sees gibberish.
+- Fixed 20 issues found by a second multi-agent QA sweep of about 1,000 checks. For example, a transfer no longer records a routing correction by default, deeply nested import JSON is a form error, stuck approvals warn the requester, leads can't demote themselves, generating a draft keeps the agent's typed text, and invisible and bidi characters are stripped while Indic joiners stay.
+- Added `scripts/package_release.py`, which builds the versioned source zip from tracked files with a SHA-256 checksum and refuses private or runtime files.
+- Added the work log, the demo script, the language review record and the finishing plan to `docs/`.
+
 ## 0.2.0 — development build
 
 - Added six teams that match the queues, with leads and members, and a People and teams page where admins add people and leads manage their team's members.

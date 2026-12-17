@@ -1,0 +1,55 @@
+# Work log
+
+A plain record of what was done each day, what went wrong, and what was checked. Commit hashes point to the work in git history. Times are IST.
+
+## Day 1 · Tuesday 15 December 2026
+
+**Built:** the first working helpdesk, from an empty folder to a teams-based staff workspace, in nine commits.
+
+1. Planned the project and the 5-day schedule (`5b783db`, plan in `docs/superpowers/plans/2026-12-15-helpdesk.md`).
+2. Wrote 600 labelled synthetic tickets in five writing forms (English, Hindi, Hinglish, Bangla, Banglish) and trained the first language, category and urgency classifier with a held-out evaluation (`47d8e5c`).
+3. Built the public ticket form, private customer threads, staff queues, internal notes, status changes, SLA timers, reports, JSON import and model-backed reply drafts (`6c65536`).
+4. Packaged the app with Docker Compose and documented the model decisions (`8b7b857`). Translated the customer pages into Hindi and Bangla and added a routing preview (`69f939a`).
+5. Added six teams with leads and members, team-scoped queues, ticket sharing, optional cross-team approvals, transfers and in-app notifications (`74ecb56`, tests in `d839e80`).
+6. Ran a sweep of 12 Haiku tester agents with 2 Sonnet verifiers and an architecture review. They found 27 real defects, which were fixed. Access rules were then enforced in the database with triggers (`6781387`), and the teams model was documented (`fe2e0b4`).
+
+**Checked:** automated test suite, Docker install, and the QA sweep.
+
+## Day 2 · Wednesday 16 December 2026
+
+**Built:** six commits.
+
+1. Redesigned the ticket page: quick status buttons, a separate transfer form, an "Other teams" box where approval is clearly optional, SLA colours and the customer's other tickets. Saving from an old browser tab is now refused, so it can't undo a newer change (`623c890`).
+2. Fixed AI reply drafts, which crashed with an 8 GB out-of-memory error on a normal laptop. Drafts now use Ollama's native API with a 4,096-token context and the `qwen3:4b-instruct` model (`df111ee`, `c4f90bb`).
+3. Made drafts safer: no invented refund periods or timelines, no cut-off Hindi and Bangla replies, and a reply that opens by repeating the customer's message is trimmed, even when a word is respelled (`c4f90bb`, `7acc718`).
+4. Showed confirmations after sending a reply or adding a note, and a plain message when the model runs out of memory (`63fbcea`).
+5. Recorded the classifier experiments that did not help (`9600d99`).
+
+**Checked:** a clean Docker install in 111 seconds, 103 automated tests, and a full Playwright browser test in all five writing forms (`docs/BROWSER_TEST.md`). The browser test found three bugs, which were fixed the same day.
+
+**Went wrong:** training on train plus validation made the held-out test worse, so that change was reverted and written up. The laptop ran out of memory and disk during model loading.
+
+## Day 3 · Thursday 17 December 2026
+
+**Built:** six commits plus the draft work below.
+
+1. More varied training data: 8 more urgency phrasings per level, 15 training-only issue families, and 90 realistic tickets written by bilingual testers. The 600 evaluation samples and the test split are unchanged (`d1afbc0`).
+2. Calibrated confidence on the validation split, with the default Triage gate moved to 0.55 (`d1afbc0`, migration 004).
+3. A blind fresh holdout of 150 tickets, written without seeing the training data. On it, category went from 62% to 76%, urgency from 71% to 87%, and Triage from 71% to 26% of tickets (`docs/DATA_AND_EVALUATION.md`).
+4. Rewrote the hacked-account and ransomware rule for everyday spellings in all five writing forms. On the testers' tickets it now catches 23 of 24 real incidents with no false alarms (`b7b40e9`).
+5. Applied 53 wording fixes from the bilingual review of the customer pages, translated every customer error, showed local times, and opened receipts in the language the ticket was written in (`c160962`).
+6. Fixed 20 issues from the second QA sweep, each with a test (`817a8d4`).
+7. Added the release zip script (`2ce4891`), the demo script, the language review record and the finishing plan.
+8. Reviewed 20 Hindi and Bangla AI drafts with the three bilingual reviewers. None could be sent as is. The drafting prompt was rewritten with the reviewers' rules, worked examples and per-category next steps, and a check now blocks looping, wrong-script or English replies. The drafts were then regenerated for a second review (`docs/LANGUAGE_REVIEW.md`).
+
+**Checked:**
+
+1. Agents: 14 Haiku testers ran about 1,000 checks and 2 Sonnet verifiers confirmed the findings. A Haiku auditor compared the repo with the requirements. Three bilingual testers covered English–Hindi, Hindi–Bangla and Bangla–English.
+2. Browser: two Playwright passes with all four roles and five writing forms (`docs/BROWSER_TEST.md`).
+3. Tests: the full suite passes, with 199 tests before the draft changes.
+
+**Went wrong:**
+
+1. The first new model routed more tickets correctly but did not improve category on the fresh set. Only the realistic tester tickets did.
+2. The 4B local model writes poor Bangla and Banglish replies.
+3. The fresh set has now been measured twice, both times recorded.

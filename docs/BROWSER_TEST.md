@@ -29,3 +29,29 @@ On 16 December 2026 the app was tested in Chromium through Playwright, clicking 
 
 1. Hinglish and Banglish drafts are sometimes in English, and one Bangla draft called the crash "a common problem for many users", which the thread did not say. Agents edit every draft before sending, and a native speaker still needs to review 20 drafts.
 2. The draft model needs about 3.5 GB of memory. With many other programs open, Windows grew its page file until the disk was full, and the model could not load until memory was freed.
+
+## Second and third passes (17 December 2026)
+
+Both passes ran on a fresh database with the 600 samples, through Playwright in Chromium, as `admin`, `security_lead`, `account_agent` and a customer on a phone-sized screen. The first pass ran on the morning build and the second on the evening build that contains the Day 3 changes.
+
+| Check | Result |
+| --- | --- |
+| Admin sign-in, queues and the routing page | The new default gate of 0.55 is in place. 115 of the 600 samples sit in Triage, down from 180 on Day 2 |
+| "bhai account hack ho gya … plz turant help kro" (Hinglish slang) | Security, urgent, shared with Account by rule, 15-minute SLA, "Replied on time" after the reply |
+| "Files encrypted … note asking for bitcoin" (no word "ransomware") | Security, urgent |
+| "keu amar account er control niye nise, password o change kore dise" (Banglish, sent from the default page) | Security, urgent by the incident rule. The receipt opened in Bangla with the "ticket received" line, and the time showed in Dhaka time with Bengali digits |
+| "kisi ne mera account le liya, password badal diya" (a takeover without the word "hack") | Security, urgent by the incident rule |
+| "ransomware se kaise bache? … abhi koi problem nahi hai" | General, not urgent: no false escalation |
+| Banglish app crash and English GST invoice | Technical and Billing |
+| Hindi double charge and Bangla password reset | Triage, because urgency was uncertain |
+| `account_agent` on the shared Security ticket | Sees it under Shared with my teams, can only add internal notes, and gets 404 on a Billing ticket |
+| Customer reply on the Hindi page | Agent reply visible, no staff-only details, and the ticket moves back to In progress |
+| Unknown customer link with `?lang=hi` | Error page and page title in Hindi |
+| Transfer form | Starts at "Choose an answer" and is required, so no routing correction is recorded by accident |
+| Same ticket open in two tabs | The second, out-of-date save is refused with "Someone changed this ticket after you opened it" |
+| Reports and `/docs` | Reports say dates are in UTC. API docs return 404 |
+
+**Problems found and fixed the same day:**
+
+1. Staff replies were labelled "Support agent" to customers in English but "team" in Hindi and Bangla. All three now say Support team.
+2. Times were in UTC on customer pages. They now show in the reader's own time zone.
