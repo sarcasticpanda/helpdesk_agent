@@ -28,6 +28,7 @@ REQUIRED = (
     "settings.example.toml",
     "data/tickets.jsonl",
     "data/training_extra.jsonl",
+    "data/tester_tickets.jsonl",
     "data/fresh_holdout.jsonl",
     "docs/ACCURACY.md",
     "app/main.py",
