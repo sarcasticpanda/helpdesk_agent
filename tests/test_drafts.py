@@ -236,6 +236,8 @@ def test_respelled_echo_from_a_real_banglish_draft_is_trimmed():
     ("We are sorry about the double charge. Please send the transaction ID so we can check it.", "hi", "latin", "English"),
     ("We are sorry about the double charge. Please send the transaction ID so we can check it.", "bn", "bengali", "script"),
     ("आपकी शिकायत मिल गई है। कृपया ट्रांज़ैक्शन आईडी भेजें।", "hi", "latin", "script"),
+    ("Aap er registered email ta pathan, amra dekhbo.", "bn", "latin", "mixes"),
+    ("Aapka payment check karenge, kintu UTR ID bhej dijiye.", "hi", "latin", "mixes"),
 ])
 def test_broken_drafts_are_recognised(draft, language, script, problem):
     assert problem in drafts.unusable_reason(draft, language, script)

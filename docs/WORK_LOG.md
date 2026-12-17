@@ -40,13 +40,13 @@ A plain record of what was done each day, what went wrong, and what was checked.
 5. Applied 53 wording fixes from the bilingual review of the customer pages, translated every customer error, showed local times, and opened receipts in the language the ticket was written in (`c160962`).
 6. Fixed 20 issues from the second QA sweep, each with a test (`817a8d4`).
 7. Added the release zip script (`2ce4891`), the demo script, the language review record and the finishing plan.
-8. Reviewed 20 Hindi and Bangla AI drafts with the three bilingual reviewers. None could be sent as is. The drafting prompt was rewritten with the reviewers' rules, worked examples and per-category next steps, and a check now blocks looping, wrong-script or English replies. The drafts were then regenerated for a second review (`docs/LANGUAGE_REVIEW.md`).
+8. Reviewed 20 Hindi and Bangla AI drafts with the three bilingual reviewers. None could be sent as is. The drafting prompt was rewritten with the reviewers' rules, worked examples and per-category next steps, and a check now blocks looping, wrong-script or English replies. The drafts were regenerated and reviewed again: the second reviewer rated round 2 better on 15 of 20 (8 small edits, 9 major, 3 unusable, against 0, 11 and 9). Banglish is still weak, and mixed Hindi-Bangla drafts are now blocked (`docs/LANGUAGE_REVIEW.md`).
 
 **Checked:**
 
 1. Agents: 14 Haiku testers ran about 1,000 checks and 2 Sonnet verifiers confirmed the findings. A Haiku auditor compared the repo with the requirements. Three bilingual testers covered English–Hindi, Hindi–Bangla and Bangla–English.
 2. Browser: two Playwright passes with all four roles and five writing forms (`docs/BROWSER_TEST.md`).
-3. Tests: the full suite passes, with 199 tests before the draft changes.
+3. Tests: the full suite passes with 211 tests, up from 103 on Day 2.
 
 **Went wrong:**
 

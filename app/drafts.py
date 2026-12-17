@@ -120,13 +120,20 @@ _ROMANIZED_WORDS = {
            "hobe", "jonno", "dukkhito", "kintu", "theke", "debo", "dekhbe", "dekhchi", "kono", "ekta"},
 }
 _NATIVE_SCRIPT = {"hi": "DEVANAGARI", "bn": "BENGALI"}
+# Words of one language that should never appear in the other's romanised form (reviewers saw Hindi "aap",
+# "lekin" and "nahi" leak into Banglish replies).
+_OTHER_LANGUAGE_WORDS = {
+    "bn": {"aap", "aapka", "aapki", "aapke", "lekin", "hai", "hain", "nahi", "kripya", "karenge", "hum", "hamari"},
+    "hi": {"apnar", "amader", "kintu", "korbo", "hobe", "ache", "dukkhito", "pathan"},
+}
 
 
 def unusable_reason(draft: str, language: str, script: str) -> str:
     """Why a draft should not reach the agent, or an empty string.
 
     Catches the failures bilingual reviewers found on 17 Dec: repetition loops,
-    a reply in the wrong script, and English replies to Hinglish or Banglish.
+    a reply in the wrong script, English replies to Hinglish or Banglish, and
+    Hindi words in Banglish (or Bangla words in Hinglish).
     """
     words = re.findall(r"\w+", draft.casefold())
     trigrams = Counter(zip(words, words[1:], words[2:]))
@@ -141,6 +148,8 @@ def unusable_reason(draft: str, language: str, script: str) -> str:
         return "it is not in the customer's script"
     if script == "latin" and len(words) >= 8 and len(_ROMANIZED_WORDS[language] & set(words)) < 2:
         return "it is in English, not the customer's language"
+    if script == "latin" and _OTHER_LANGUAGE_WORDS[language] & set(words):
+        return "it mixes Hindi and Bangla"
     return ""
 
 
