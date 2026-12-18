@@ -6,3 +6,17 @@ timeout_seconds = 45
 provider = "auto"
 # Context window requested from Ollama. Larger values need more memory.
 context_tokens = 4096
+
+# Optional fallback models, tried in order when the model above is down, busy, or writes an unusable reply.
+# Keys never go in this file: api_key_env names the environment variable (or .env entry) that holds the key.
+# Ticket text is sent to these hosts, so use hosted models only where that is acceptable.
+#
+# [[drafts.fallbacks]]
+# endpoint = "https://router.huggingface.co/v1/chat/completions"
+# model = "an-instruct-model-id-from-hugging-face"
+# api_key_env = "HF_TOKEN"
+# timeout_seconds = 30
+#
+# [[drafts.fallbacks]]
+# endpoint = "http://127.0.0.1:11434/v1/chat/completions"
+# model = "qwen3:4b-instruct"

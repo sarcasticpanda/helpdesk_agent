@@ -1,17 +1,43 @@
 """Generate editable support replies through an OpenAI-compatible endpoint."""
 
 import json
+import logging
 import re
 import unicodedata
 from collections import Counter
+from dataclasses import dataclass
 from difflib import SequenceMatcher
 from urllib.parse import urlsplit
 
 import httpx
 
 
+LOGGER = logging.getLogger("helpdesk")
+
+
 class DraftError(Exception):
     """A drafting failure with a message suitable for support staff."""
+
+
+@dataclass(frozen=True)
+class DraftModel:
+    """One configured model endpoint. Drafts try the configured models in order."""
+
+    endpoint: str
+    model: str
+    api_key: str | None = None
+    provider: str = "auto"
+    timeout: float = 45
+    context_tokens: int = 4096
+
+    @property
+    def label(self) -> str:
+        """Model and host, safe to show staff and write to logs (never the key)."""
+        try:
+            host = urlsplit(self.endpoint).hostname or "unknown host"
+        except ValueError:
+            host = "unknown host"
+        return f"{self.model} on {host}"
 
 
 _LANGUAGES = {"en": "English", "hi": "Hindi", "bn": "Bangla (Bengali)"}
@@ -31,6 +57,7 @@ _TEMPERATURE = 0.3
 _LEADING_REASONING = re.compile(r"^(?:\s*<think>.*?</think>)+\s*", re.IGNORECASE | re.DOTALL)
 _OUT_OF_MEMORY = re.compile(r"out[- ]of[- ]memory|unable to allocate|failed to allocate", re.IGNORECASE)
 _MIN_ECHO_CHARS = 12
+_NO_CUSTOMER_MESSAGE = "Add a customer message before generating a draft."
 _ECHO_SIMILARITY = 0.9
 _CLAUSE_END = re.compile(r"[.,;:!?।—–\n]+|\s-\s")
 
@@ -50,7 +77,7 @@ _EXAMPLES = {
     ),
     ("hi", "devanagari"): (
         ("हमारे इनवॉइस पर कंपनी का पुराना नाम आ रहा है। इसे ठीक कर दीजिए।",
-         "इनवॉइस में हुई गलती के लिए माफ़ी चाहते हैं। हम कंपनी का नाम ठीक करवा देंगे।\n\n"
+         "इनवॉइस में हुई ग़लती के लिए माफ़ी चाहते हैं। हम कंपनी का नाम ठीक करवा देंगे।\n\n"
          "कृपया इनवॉइस नंबर और कंपनी का सही नाम, जैसा इनवॉइस पर चाहिए, भेज दीजिए।"),
         ("मुझे SMS आया है कि अकाउंट चालू रखने के लिए OTP बताइए। क्या यह आपकी तरफ़ से है?",
          "पहले हमसे पूछने के लिए धन्यवाद। उस मैसेज का जवाब न दें और कोई कोड शेयर न करें, "
@@ -82,7 +109,7 @@ _EXAMPLES = {
         ("ekta SMS ashche, account chalu rakhte OTP dite bolche. eta ki apnader theke?",
          "Age amader kache jante chawar jonno dhonnobad. Oi message er uttor diben na, kono code o kauke diben na, "
          "karon amader team kokhono OTP ba password chay na.\n\n"
-         "Message tar ekta screenshot ar je number theke ashche seta pathaben? Amader team bishoyta dekhbe."),
+         "Message tar ekta screenshot ar je number theke esheche seta pathaben? Amader team bishoyta dekhbe."),
     ),
 }
 # What an agent usually needs next, by category. Asking for the right two or three things was the most
@@ -124,7 +151,7 @@ _NATIVE_SCRIPT = {"hi": "DEVANAGARI", "bn": "BENGALI"}
 # "lekin" and "nahi" leak into Banglish replies).
 _OTHER_LANGUAGE_WORDS = {
     "bn": {"aap", "aapka", "aapki", "aapke", "lekin", "hai", "hain", "nahi", "kripya", "karenge", "hum", "hamari"},
-    "hi": {"apnar", "amader", "kintu", "korbo", "hobe", "ache", "dukkhito", "pathan"},
+    "hi": {"apnar", "amader", "kintu", "korbo", "hobe", "dukkhito", "pathan"},
 }
 
 
@@ -212,7 +239,7 @@ def generate_draft(
         public_turns.append({"author": author, "body": body[:_MAX_TURN_CHARS]})
 
     if last_customer_index is None:
-        raise DraftError("Add a customer message before generating a draft.")
+        raise DraftError(_NO_CUSTOMER_MESSAGE)
 
     context = public_turns[-_MAX_TURNS:]
     if last_customer_index < len(public_turns) - _MAX_TURNS:
@@ -289,6 +316,35 @@ def generate_draft(
             return draft
     raise DraftError(f"The draft model could not write a usable reply ({problem}). Try again or write the reply manually.")
 
+
+
+def draft_with_fallbacks(
+    thread: list[dict[str, str]], language: str, script: str, models: tuple[DraftModel, ...], *, category: str | None = None,
+) -> tuple[str, DraftModel]:
+    """Return the first usable draft from the configured models, in order, and the model that wrote it.
+
+    A model that is unreachable, busy, misconfigured or returns an unusable reply
+    hands over to the next one, so a hosted model can fall back to another host or
+    to the local model. Problems with the thread itself are reported at once.
+    """
+    if not models:
+        raise DraftError("No draft model is configured. You can write the reply manually.")
+    problems = []
+    for model in models:
+        try:
+            draft = generate_draft(
+                thread, language, script, endpoint=model.endpoint, model=model.model, api_key=model.api_key,
+                timeout=model.timeout, provider=model.provider, context_tokens=model.context_tokens, category=category,
+            )
+            return draft, model
+        except DraftError as error:
+            if str(error) == _NO_CUSTOMER_MESSAGE:
+                raise
+            LOGGER.warning("draft model failed model=%s reason=%s", model.label, error)
+            problems.append(error)
+    if len(models) == 1:
+        raise problems[0]
+    raise DraftError(f"None of the {len(models)} draft models could write a reply. The last one said: {problems[-1]}")
 
 def _reply_text(url: str, request: dict, headers: dict, timeout: float, native: bool) -> str:
     """Send one chat request and return the reply text, or raise DraftError with a message for staff."""

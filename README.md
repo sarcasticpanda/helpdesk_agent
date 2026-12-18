@@ -1,6 +1,6 @@
 # Deskline multilingual helpdesk
 
-Deskline is a self-hosted helpdesk for English, Hindi, and Bangla, including Hinglish and Banglish. It accepts web and JSON tickets, routes them to team queues, and supports editable replies, internal notes, status changes, SLA tracking, routing reports, and cross-team sharing and approvals. This is the `1.0.0` release for the Cehpoint assessment.
+Deskline (package `cehpoint-helpdesk`) is a self-hosted helpdesk for English, Hindi, and Bangla, including Hinglish and Banglish. It accepts web and JSON tickets, routes them to team queues, and supports editable replies, internal notes, status changes, SLA tracking, routing reports, and cross-team sharing and approvals. This is the `1.0.0` release for the Cehpoint assessment.
 
 ## What we are building
 
@@ -78,11 +78,28 @@ Set `HELPDESK_MODEL_ENDPOINT=http://ollama:11434/v1/chat/completions` in a local
 
 When the endpoint is Ollama (port 11434 or a host named `ollama`), the app calls Ollama's native chat API so it can cap the context window at 4,096 tokens. Without that cap, Ollama reserves the model's full context and a 4B model can need more than 8 GB of memory. Change the cap with `context_tokens` in `settings.toml` or `HELPDESK_MODEL_CONTEXT`. Set `provider` (or `HELPDESK_MODEL_PROVIDER`) to `ollama` or `openai` to choose the API yourself instead of the default `auto`.
 
+### Hosted models and fallbacks (optional)
+
+Drafts can use any OpenAI-compatible hosted model, such as Groq or Hugging Face Inference Providers, with the local model as a fallback. Put the keys in a `.env` file in the project folder. Git and the release zip leave this file out, Docker Compose reads it, and native installs load it on start. For example:
+
+```sh
+HELPDESK_MODEL_ENDPOINT=https://api.groq.com/openai/v1/chat/completions
+HELPDESK_MODEL=<a Groq model id>
+HELPDESK_MODEL_API_KEY=<your Groq key>
+HELPDESK_FALLBACK_1_ENDPOINT=https://router.huggingface.co/v1/chat/completions
+HELPDESK_FALLBACK_1_MODEL=<a Hugging Face model id>
+HELPDESK_FALLBACK_1_API_KEY=<your Hugging Face token>
+HELPDESK_FALLBACK_2_ENDPOINT=http://127.0.0.1:11434/v1/chat/completions
+HELPDESK_FALLBACK_2_MODEL=qwen3:4b-instruct
+```
+
+A model that is down, busy, rejects its key, or writes an unusable reply hands over to the next one, and the ticket page says which model wrote the draft. With Compose, the local fallback endpoint is `http://host.docker.internal:11434/v1/chat/completions`. Hosted models receive the ticket thread, so use them only where sending ticket text to that provider is acceptable. Without a `.env` file, drafts use the local model only.
+
 ## Use the helpdesk
 
-1. Open **Request support** and submit a fresh ticket. Keep its private thread link for the customer view.
-2. Use **Staff sign-in** as `agent`, who works in every team, and open **Queues**. Search for the ticket number. A reported hacked account or ransomware case should appear as Urgent in Security.
-3. Open the ticket. Under **Ownership**, open **Transfer to another team**, pick the team in **Send to**, and give a reason. Answer **Was the first route right?**: say yes when the first team was right and the case simply needs another team (a handoff), or no when the first route was a mistake (a routing correction, counted in Reports).
+1. Open **Request support**, enter any valid email address, a subject and a message, and submit the ticket. Keep its private thread link for the customer view.
+2. Use **Staff sign-in** as `agent`, who works in every team, and open **Queues**. Enter the ticket number under **Find a ticket**. A reported hacked account or ransomware case should appear as Urgent in Security.
+3. Open the ticket. Under **Ownership**, open **Transfer to another team**, pick the team in **Send to**, and fill in **Reason for the transfer**. Answer **Was the first route right?**: say yes when the first team was right and the case simply needs another team (a handoff), or no when the first route was a mistake (a routing correction, counted in Reports).
 4. Generate a draft, edit the reply, then send it. Open the private thread link to see the exact customer-visible reply. Use **Add internal note** for staff-only messages.
 5. Use **Reports** to check routing reviews and response times. Sign in as `admin` and open **Routing** to edit routing rules, share rules, or the Triage confidence threshold.
 
@@ -108,7 +125,7 @@ Each queue belongs to a team, and staff open only their teams' tickets. Use a se
 1. Submit a fresh ticket on the **Request support** form with any subject and the message `mera account hack ho gaya, please help`.
 2. Sign in as `security_lead`. The ticket is Urgent in the Security queue and in **Notifications**. Open it, choose **Security lead** under **Assign to**, and select **Assign**.
 3. Sign in as `account_agent` in the other window. The ticket appears under **Shared with my teams**, because the default share rule shares security incidents with the Account team. The Account team can read it and add internal notes.
-4. As `security_lead`, open **Ask another team to approve**, choose Account, describe what to confirm, and select **Request approval**. The Resolved status is now disabled.
+4. As `security_lead`, open the approval box under **Other teams** (it reads **Need another team to sign off before closing?**), choose Account, describe what to confirm, and select **Request approval**. The Resolved status is now disabled.
 5. As `account_agent`, open the ticket from **Needs my approval** and select **Approve**. Declining requires a note.
 6. As `security_lead`, select **Resolved** in the status buttons under the reply box.
 7. Sign in as `admin`, open **People**, and use **Add person** to create an account in a team. Its temporary password is shown once, and the person chooses a new one when they first sign in.
@@ -134,7 +151,7 @@ Use `docker compose down` to stop and uninstall the Compose containers while ret
 4. [Dataset and evaluation](docs/DATA_AND_EVALUATION.md) covers the 600 labelled tickets, the training-only rows, the blind fresh holdout, the Security rule, and reply review.
 5. [Platform and model decisions](docs/PLATFORM_AND_MODELS.md) covers deployment, misspellings, code-switching, and the future speech pilot.
 6. [Measured accuracy](docs/ACCURACY.md) reports full-sample, validation, held-out and fresh-holdout results per language, with romanised writing shown separately. Rebuild it with `uv run --locked python -m scripts.evaluate --holdout data/fresh_holdout.jsonl --output docs/ACCURACY.md`.
-7. [Language review](docs/LANGUAGE_REVIEW.md) records the bilingual review of the customer pages and of 20 Hindi and Bangla drafts.
+7. [Language review](docs/LANGUAGE_REVIEW.md) records the review of the customer pages and of 20 Hindi and Bangla drafts by bilingual AI reviewer agents, and the human review still to come.
 8. [Browser test record](docs/BROWSER_TEST.md) covers click-throughs of the customer and staff pages in all five writing forms, and the problems they found.
 9. [Work log](docs/WORK_LOG.md) records what was done each day and how it was checked.
 10. [Demo script](docs/DEMO_SCRIPT.md) is the five-minute walkthrough used for the video.

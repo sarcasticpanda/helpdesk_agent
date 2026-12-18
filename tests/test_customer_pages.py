@@ -89,3 +89,11 @@ def test_times_are_marked_up_for_local_display(client):
     page = client.get(submit(client, "en").headers["location"]).text
     assert re.search(r'<time datetime="\d{4}-\d\d-\d\dT[^"]+\+00:00">', page)
     assert '<script src="/static/local-time.js" defer></script>' in page
+
+
+def test_language_picker_after_a_form_error_keeps_working(client):
+    failed = client.post("/tickets?lang=hi", data={"email": "not-an-email", "subject": "x", "body": "y", "ui_language": "hi"})
+    assert failed.status_code == 422 and 'href="?lang=bn"' in failed.text  # the picker links relative to /tickets
+    switched = client.get("/tickets?lang=bn", follow_redirects=False)
+    assert switched.status_code == 303 and switched.headers["location"] == "/?lang=bn"
+    assert client.get("/tickets?lang=xx", follow_redirects=False).headers["location"] == "/"

@@ -2,7 +2,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, replace
 
-from .classification import Classification
+from .classification import Classification, has_problem_words
 from .errors import Invalid, NotFound
 from .labels import CATEGORIES, LANGUAGES, LABELS, QUEUES, SCRIPTS, URGENCIES  # noqa: F401 (re-exported)
 
@@ -94,6 +94,8 @@ def is_security_incident(subject: str, body: str) -> bool:
 def select_route(prediction: Classification, subject: str, body: str, rules: list[dict], threshold: float) -> Decision:
     if is_security_incident(subject, body):
         return Decision("security", "Account compromise or ransomware report", replace(prediction, category="security", urgency="urgent"))
+    if not has_problem_words(subject, body):
+        return Decision("triage", "Review needed: the message does not describe the problem yet", prediction)
     uncertain = [key for key in ("language", "category", "urgency") if not getattr(prediction, key) or getattr(prediction, f"{key}_confidence") < threshold]
     if uncertain:
         return Decision("triage", "Review needed for " + ", ".join(uncertain), prediction)

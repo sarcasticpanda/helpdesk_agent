@@ -12,7 +12,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
-from ..drafts import DraftError, generate_draft
+from ..drafts import DraftError, draft_with_fallbacks
 from ..errors import Invalid
 from ..labels import LABELS, LANGUAGES, QUEUES, STATUSES
 from ..teams import (
@@ -167,15 +167,14 @@ async def draft_reply(request: Request, reference: str):
         return ticket_page(request, reference, error="Choose a reply language under Correct classification before generating a draft.", composer=composer)
     config = settings(request)
     try:
-        draft = await run_in_threadpool(
-            generate_draft, public, ticket["language"], ticket["script"], endpoint=config.drafts_endpoint,
-            model=config.drafts_model, api_key=config.drafts_api_key, timeout=config.drafts_timeout,
-            provider=config.drafts_provider, context_tokens=config.drafts_context_tokens, category=ticket["category"],
+        draft, used = await run_in_threadpool(
+            draft_with_fallbacks, public, ticket["language"], ticket["script"], config.draft_models, category=ticket["category"],
         )
     except DraftError as exc:
         return ticket_page(request, reference, error=str(exc), composer=composer)
     # Keep whatever the agent already typed and add the draft below it.
-    return ticket_page(request, reference, composer=f"{composer}\n\n{draft}" if composer else draft)
+    return ticket_page(request, reference, composer=f"{composer}\n\n{draft}" if composer else draft,
+                       notice=f"Draft written by {used.label}. Check and edit it before sending.")
 
 
 @router.post("/staff/tickets/{reference}/settings")

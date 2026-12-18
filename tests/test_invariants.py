@@ -37,7 +37,7 @@ def db(tmp_path, monkeypatch):
 
 def ticket_in(database, category):
     """A billing ticket lands in the billing queue; a security one in security."""
-    reference = create_ticket(database, FixedClassifier(category), validated_submission("c@example.com", "Help", "Please help")).reference
+    reference = create_ticket(database, FixedClassifier(category), validated_submission("c@example.com", "Card charged twice", "My card was charged twice for one order.")).reference
     with database.connect() as conn:
         return conn.execute("SELECT id FROM tickets WHERE reference = ?", (reference,)).fetchone()[0]
 

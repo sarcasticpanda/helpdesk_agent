@@ -169,6 +169,32 @@ def _word_tokens(text: str) -> list[str]:
     return tokens
 
 
+# Words that say nothing about what the problem is, in the five writing forms. A ticket made only of these
+# ("Please help", "Can someone call me back?", "ekta somossa ache, phone koren") gives the model nothing to
+# route on, yet calibrated scores can still look confident, so routing sends it to Triage.
+GENERIC_WORDS = frozenset(unicodedata.normalize("NFC", word) for word in """
+a an the i me my we our you your this that it is are was be am to of for in on at with about from by and or but so
+please pls plz kindly help hello hi hey dear sir madam team support someone somebody anyone can could would will
+need want get call back phone contact question query issue problem asap urgent urgently now immediately today soon
+thanks thank regards ok okay what why how when where who any some there here do does did have has had not no yes
+just also very still again ticket tickets tiket number reply update status message msg
+mera meri mere mujhe hum humein aap aapka koi kuch kya hai hain ho tha thi kar karo kijiye karein karna bhai yaar
+jaldi abhi turant madad baat samasya dikkat sawal ek ye yeh woh wo nahi na bhi aur ko ka ki ke se mein me par pe
+ami amar amake amra amader apni apnar ekta ekti kichu keno ache achhe hobe korun koren korben kore din den dada apu
+sahajjo shahajjo kotha somossa shomossa proshno ekhoni ekhuni taratari ar o nai e te ta ektu
+मैं मेरा मेरी मेरे मुझे हम हमें आप आपका कोई कुछ क्या है हैं हो था थी कर करो कीजिए करें करना कृपया भाई जल्दी अभी
+तुरंत मदद कॉल फोन फ़ोन बात समस्या दिक्कत परेशानी सवाल एक यह ये वह वो नहीं न भी और को का की के से में पर नमस्ते
+धन्यवाद टिकट नंबर जवाब
+আমি আমার আমাকে আমরা আমাদের আপনি আপনার একটা একটি কিছু কী কি কেন আছে হবে করুন করেন করবেন করে দিন প্লিজ দয়া
+সাহায্য ফোন কল কথা সমস্যা প্রশ্ন এখনই তাড়াতাড়ি আর ও না নেই এ তে টা নমস্কার ধন্যবাদ একটু টিকিট নম্বর উত্তর
+""".split())
+
+
+def has_problem_words(subject: str, body: str) -> bool:
+    """True when the ticket says something about the problem beyond greetings, requests for help, and numbers."""
+    return any(not token.isdigit() and token not in GENERIC_WORDS for token in _word_tokens(_ticket_text(subject, body)))
+
+
 def _character_features() -> TfidfVectorizer:
     return TfidfVectorizer(
         analyzer="char_wb", ngram_range=(2, 5), lowercase=False, sublinear_tf=True

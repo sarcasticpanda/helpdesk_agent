@@ -36,7 +36,7 @@ Both passes ran on a fresh database with the 600 samples, through Playwright in 
 
 | Check | Result |
 | --- | --- |
-| Admin sign-in, queues and the routing page | The new default gate of 0.55 is in place. 115 of the 600 samples sit in Triage, down from 180 on Day 2 |
+| Admin sign-in, queues and the routing page | The new default gate of 0.55 is in place. 115 of the 600 samples sat in Triage on the morning build, down from 180 on Day 2. On the final model, after the tester tickets joined training, the 1.0.0 release puts 92 there, matching ACCURACY.md |
 | "bhai account hack ho gya … plz turant help kro" (Hinglish slang) | Security, urgent, shared with Account by rule, 15-minute SLA, "Replied on time" after the reply |
 | "Files encrypted … note asking for bitcoin" (no word "ransomware") | Security, urgent |
 | "keu amar account er control niye nise, password o change kore dise" (Banglish, sent from the default page) | Security, urgent by the incident rule. The receipt opened in Bangla with the "ticket received" line, and the time showed in Dhaka time with Bengali digits |

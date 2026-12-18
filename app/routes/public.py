@@ -36,6 +36,12 @@ def new_ticket(request: Request, lang: str | None = None):
     return page(request, "intake.html", fields={}, chosen_language=chosen, **customer_context(lang))
 
 
+@router.get("/tickets")
+def tickets_form(lang: str | None = None):
+    """A page language picked on a form-error page lands here; show the form in that language."""
+    return RedirectResponse(f"/?lang={lang}" if lang in COPY else "/", 303)
+
+
 @router.post("/tickets")
 async def submit_ticket(request: Request):
     may_post(request, "intake", 12, 600)

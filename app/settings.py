@@ -2,6 +2,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .drafts import DraftModel
+
 try:
     import tomllib
 except ModuleNotFoundError:
@@ -24,15 +26,30 @@ class Settings:
     drafts_api_key: str | None = None
     drafts_provider: str = "auto"
     drafts_context_tokens: int = 4096
+    drafts_fallbacks: tuple[DraftModel, ...] = ()
+
+    @property
+    def draft_models(self) -> tuple[DraftModel, ...]:
+        """The main draft model followed by its fallbacks, in the order drafts try them."""
+        main = DraftModel(self.drafts_endpoint, self.drafts_model, self.drafts_api_key, self.drafts_provider,
+                          self.drafts_timeout, self.drafts_context_tokens)
+        return (main, *self.drafts_fallbacks)
 
     @classmethod
     def load(cls) -> "Settings":
+        load_env_file(ROOT / ".env")
         path = Path(os.getenv("HELPDESK_SETTINGS", str(ROOT / "settings.toml")))
         default = cls()
         drafts = {}
         if path.is_file():
             with path.open("rb") as stream:
                 drafts = tomllib.load(stream).get("drafts", {})
+        fallbacks = fallback_models_from_env() + tuple(
+            DraftModel(item["endpoint"], item["model"], os.getenv(item.get("api_key_env", "")) or None,
+                       item.get("provider", "auto"), float(item.get("timeout_seconds", default.drafts_timeout)),
+                       int(item.get("context_tokens", default.drafts_context_tokens)))
+            for item in drafts.get("fallbacks", ())
+        )
         return cls(
             database=Path(os.getenv("HELPDESK_DATABASE", str(default.database))),
             samples=Path(os.getenv("HELPDESK_SAMPLES", str(default.samples))),
@@ -46,4 +63,30 @@ class Settings:
             drafts_api_key=os.getenv("HELPDESK_MODEL_API_KEY"),
             drafts_provider=os.getenv("HELPDESK_MODEL_PROVIDER", drafts.get("provider", default.drafts_provider)),
             drafts_context_tokens=int(os.getenv("HELPDESK_MODEL_CONTEXT", str(drafts.get("context_tokens", default.drafts_context_tokens)))),
+            drafts_fallbacks=fallbacks,
         )
+
+
+def fallback_models_from_env(limit: int = 3) -> tuple[DraftModel, ...]:
+    """HELPDESK_FALLBACK_1_ENDPOINT, _MODEL, _API_KEY, _PROVIDER and _TIMEOUT, then _2_ and _3_."""
+    models = []
+    for number in range(1, limit + 1):
+        prefix = f"HELPDESK_FALLBACK_{number}_"
+        endpoint, model = os.getenv(prefix + "ENDPOINT", "").strip(), os.getenv(prefix + "MODEL", "").strip()
+        if endpoint and model:
+            models.append(DraftModel(endpoint, model, os.getenv(prefix + "API_KEY") or None,
+                                     os.getenv(prefix + "PROVIDER", "auto"), float(os.getenv(prefix + "TIMEOUT", "45"))))
+    return tuple(models)
+
+
+def load_env_file(path: Path) -> None:
+    """Read KEY=VALUE lines from a local .env file into the environment, never overriding variables already set.
+
+    Docker Compose reads .env itself; this gives native installs the same file. Keys stay out of git.
+    """
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        key, separator, value = line.strip().partition("=")
+        if separator and key and not key.startswith("#"):
+            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))

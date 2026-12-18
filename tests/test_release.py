@@ -6,7 +6,10 @@ import pytest
 
 from scripts import package_release
 
+needs_git = pytest.mark.skipif(not (package_release.ROOT / ".git").exists(), reason="building a release needs the git checkout")
 
+
+@needs_git
 def test_release_zip_has_required_files_and_no_private_ones(tmp_path, monkeypatch):
     files = package_release.tracked_files()
     monkeypatch.setattr(package_release, "tracked_files", lambda root=package_release.ROOT: [

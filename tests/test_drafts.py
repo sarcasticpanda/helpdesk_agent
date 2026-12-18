@@ -245,6 +245,7 @@ def test_broken_drafts_are_recognised(draft, language, script, problem):
 
 @pytest.mark.parametrize(("draft", "language", "script"), [
     ("Payment mein hui pareshani ke liye sorry. Kripya transaction ID aur payment ki date bhej dijiye.", "hi", "latin"),
+    ("Hum aapka issue ache se check karenge. Kripya order ID bhej dijiye.", "hi", "latin"),
     ("Payment niye apnar oshubidhar jonno amra dukkhito. Transaction ID ta pathan, amra dekhchi.", "bn", "latin"),
     ("আপনার অসুবিধার জন্য আমরা দুঃখিত। ট্রানজ্যাকশন আইডি আর OTP ছাড়া অন্য তথ্য পাঠান।", "bn", "bengali"),
     ("Sorry about the trouble. Could you send the invoice number?", "en", "latin"),
@@ -274,3 +275,57 @@ def test_prompt_carries_role_examples_and_category_next_steps(monkeypatch):
     assert "UTR ID" in prompt and "[AGENT: confirm" in prompt
     assert "Kripya invoice number" in prompt  # the Hinglish example, not the Devanagari one
     assert "कृपया इनवॉइस" not in prompt
+
+
+GROQ = drafts.DraftModel("https://api.groq.com/openai/v1/chat/completions", "big-model", "groq-key")
+HF = drafts.DraftModel("https://router.huggingface.co/v1/chat/completions", "other-model", "hf-key")
+LOCAL = drafts.DraftModel("http://127.0.0.1:11434/v1/chat/completions", "qwen3:4b-instruct", provider="ollama")
+
+
+def _by_host(monkeypatch, answers):
+    """Fake each host: an int is an HTTP error status, a string is the reply text."""
+    calls = []
+
+    def post(url, *, json, headers, timeout):
+        calls.append(url)
+        host = next(host for host in answers if host in url)
+        request = httpx.Request("POST", url)
+        answer = answers[host]
+        if isinstance(answer, int):
+            return httpx.Response(answer, content=b"down", request=request)
+        document = {"message": {"content": answer}, "done_reason": "stop"} if "11434" in url else _completion(answer)
+        return httpx.Response(200, json=document, request=request)
+
+    monkeypatch.setattr(drafts.httpx, "post", post)
+    return calls
+
+
+def test_fallback_uses_the_next_model_when_one_is_down(monkeypatch):
+    calls = _by_host(monkeypatch, {"groq": 503, "huggingface": "Apnar oshubidhar jonno amra dukkhito. Transaction ID ta pathan.", "11434": "unused"})
+    draft, used = drafts.draft_with_fallbacks([CUSTOMER_TURN], "bn", "latin", (GROQ, HF, LOCAL))
+    assert used == HF and draft.startswith("Apnar")
+    assert [url.split("/")[2] for url in calls] == ["api.groq.com", "router.huggingface.co"]
+
+
+def test_fallback_skips_a_model_whose_reply_is_unusable(monkeypatch):
+    looping = "Kono kore kore dekhe. Kono kore kore dekhe. Kono kore kore dekhe."
+    _by_host(monkeypatch, {"groq": looping, "huggingface": 429, "11434": "Apnar oshubidhar jonno amra dukkhito. Transaction ID ta pathan."})
+    draft, used = drafts.draft_with_fallbacks([CUSTOMER_TURN], "bn", "latin", (GROQ, HF, LOCAL))
+    assert used == LOCAL and "amra dukkhito" in draft
+
+
+def test_when_every_model_fails_the_agent_gets_one_plain_message(monkeypatch):
+    _by_host(monkeypatch, {"groq": 503, "huggingface": 401, "11434": 500})
+    with pytest.raises(drafts.DraftError, match="None of the 3 draft models could write a reply"):
+        drafts.draft_with_fallbacks([CUSTOMER_TURN], "bn", "latin", (GROQ, HF, LOCAL))
+
+
+def test_a_thread_without_a_customer_message_is_not_retried_on_other_models(monkeypatch):
+    calls = _by_host(monkeypatch, {"groq": "x", "huggingface": "x", "11434": "x"})
+    with pytest.raises(drafts.DraftError, match="Add a customer message"):
+        drafts.draft_with_fallbacks([{"author": "staff", "body": "Hello"}], "en", "latin", (GROQ, HF))
+    assert calls == []
+
+
+def test_model_labels_never_include_the_key():
+    assert GROQ.label == "big-model on api.groq.com" and "groq-key" not in GROQ.label

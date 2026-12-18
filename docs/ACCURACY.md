@@ -130,3 +130,5 @@
 | Ordinary password reset | No incident escalation | triage | normal | Pass |
 | Ransomware training request | No incident escalation | general | normal | Pass |
 | Undetermined message | triage | triage | undetermined | Pass |
+| Request with no problem details | triage | triage | urgent | Pass |
+| Banglish request with no problem details | triage | triage | urgent | Pass |

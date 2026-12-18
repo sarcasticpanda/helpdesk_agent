@@ -49,6 +49,8 @@ ROUTING_CHECKS = (
     ("Ordinary password reset", "Password help", "I forgot my password and need a reset link.", None, None),
     ("Ransomware training request", "Training materials", "Where are the slides from our ransomware training exercise?", None, None),
     ("Undetermined message", "...", "?!", "triage", None),
+    ("Request with no problem details", "Question", "Can someone call me back about this?", "triage", None),
+    ("Banglish request with no problem details", "somossa", "ekta somossa ache, phone koren", "triage", None),
 )
 
 

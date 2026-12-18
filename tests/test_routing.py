@@ -78,6 +78,26 @@ def test_a_question_in_the_subject_covers_the_body():
     assert is_security_incident("Ransomware question", "Too late, every file is encrypted and they want bitcoin.")
 
 
+@pytest.mark.parametrize(("subject", "body"), [
+    ("Question", "Can someone call me back about this?"), ("Help", "Please help"), ("hello", "hello?"),
+    ("problem", "kuch problem hai, call karo"), ("somossa", "ekta somossa ache, phone koren"),
+    ("सवाल", "मुझे कॉल कीजिए"), ("প্রশ্ন", "আমাকে একটু ফোন করবেন?"), ("Help", "Ticket 4471, please call"),
+])
+def test_messages_without_problem_details_go_to_triage_even_when_scores_look_confident(subject, body):
+    confident = Classification("en", "latin", "security", "urgent", 0.99, 0.99, 0.99)
+    decision = select_route(confident, subject, body, [], 0.45)
+    assert decision.queue == "triage" and "does not describe the problem" in decision.reason
+
+
+@pytest.mark.parametrize(("subject", "body"), [
+    ("Refund", "Refund still pending for order 4471"), ("Login", "Cannot log in to my account"),
+    ("OTP", "OTP nahi aa raha"), ("অ্যাপ", "অ্যাপ খুলছে না"), ("बिल", "बिल दो बार कटा"),
+])
+def test_short_messages_that_name_the_problem_still_route(subject, body):
+    confident = Classification("en", "latin", "account", "normal", 0.99, 0.99, 0.99)
+    assert select_route(confident, subject, body, [], 0.45).queue == "account"
+
+
 def test_first_matching_rule_and_confidence_gate():
     billing = Classification("en", "latin", "billing", "normal", 0.9, 0.85, 0.7)
     rules = [{"language": None, "script": None, "category": "billing", "urgency": None, "name": "Billing triage", "queue": "general"}]

@@ -61,7 +61,7 @@ def test_reroute_reply_note_and_report(workspace, monkeypatch):
     assert client.post(staff_url + "/settings", data=form).status_code == 200
     assert "Initial route reviewed" in client.get(staff_url).text
     mock_draft = lambda turns, language, script, **options: f"Draft in {language}/{script}"
-    monkeypatch.setattr("app.routes.tickets.generate_draft", mock_draft)
+    monkeypatch.setattr("app.drafts.generate_draft", mock_draft)
     assert "Draft in hi/latin" in client.post(staff_url + "/draft", data={"csrf": csrf}).text
     data = {"csrf": csrf, "body": "Internal investigation.", "visibility": "internal", "action_id": "note-1"}
     assert client.post(staff_url + "/reply", data=data).status_code == 200
@@ -85,7 +85,7 @@ def test_generated_draft_keeps_what_the_agent_already_typed(workspace, monkeypat
     with db.connect(write=True) as connection:
         connection.execute("UPDATE tickets SET language = 'en' WHERE reference = ?", (number,))
     csrf = sign_in(client)
-    monkeypatch.setattr("app.routes.tickets.generate_draft", lambda turns, language, script, **options: "Draft reply.")
+    monkeypatch.setattr("app.drafts.generate_draft", lambda turns, language, script, **options: "Draft reply.")
     page = client.post(f"/staff/tickets/{number}/draft", data={"csrf": csrf, "body": "We refunded you on Monday."}).text
     assert "We refunded you on Monday.\n\nDraft reply.</textarea>" in page
 
