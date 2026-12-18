@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.0 — assessment release
+
+First release for review. It contains everything in the development builds below:
+
+- Ticket intake from a public web form in English, Hindi and Bangla, and from JSON import.
+- Language, script, category and urgency detection with calibrated confidence. Hacked-account and ransomware reports always go to Security as urgent.
+- Editable routing and share rules.
+- Six teams with leads, team-scoped queues, transfers, sharing, optional cross-team approvals and notifications.
+- Locally drafted replies that an agent edits before sending.
+- Routing accuracy, volume and response-time reports.
+- 600 labelled sample tickets, training-only rows, a blind fresh holdout, and a published accuracy report.
+- Docker Compose and native Python installs from the README.
+
+This release also changes the following:
+
+- The version is 1.0.0 in `pyproject.toml`, the README and the release zip name.
+
 ## 0.3.0 — development build
 
 - Hacked-account and ransomware reports now escalate in the spellings people really use: acc, a/c, id, आईडी, আইডি, एकाउंट, এ্যাকাউন্ট, hak, हेक, कब्जा with or without the nukta, ransomware misspellings in all three scripts, both word orders, takeovers described without the word "hack", and encrypted files with a ransom demand. Questions, training requests and denials such as "ransomware se kaise bache?" or "account hack hoy nai" no longer escalate.

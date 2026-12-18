@@ -1,6 +1,6 @@
 # Deskline multilingual helpdesk
 
-Deskline is a self-hosted helpdesk for English, Hindi, and Bangla, including Hinglish and Banglish. It accepts web and JSON tickets, routes them to team queues, and supports editable replies, internal notes, status changes, SLA tracking, routing reports, and cross-team sharing and approvals. This is the `0.3.0` development build for the Cehpoint assessment.
+Deskline is a self-hosted helpdesk for English, Hindi, and Bangla, including Hinglish and Banglish. It accepts web and JSON tickets, routes them to team queues, and supports editable replies, internal notes, status changes, SLA tracking, routing reports, and cross-team sharing and approvals. This is the `1.0.0` release for the Cehpoint assessment.
 
 ## What we are building
 
