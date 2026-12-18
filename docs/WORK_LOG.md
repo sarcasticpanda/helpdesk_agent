@@ -53,3 +53,23 @@ A plain record of what was done each day, what went wrong, and what was checked.
 1. The first new model routed more tickets correctly but did not improve category on the fresh set. Only the realistic tester tickets did.
 2. The 4B local model writes poor Bangla and Banglish replies.
 3. The fresh set has now been measured twice, both times recorded.
+
+## Day 4 · Friday 18 December 2026
+
+**Built:** three commits.
+
+1. Version 1.0.0 in `pyproject.toml`, the README and the changelog, and the release zip `dist/helpdesk-1.0.0.zip` with its SHA-256 file (`4128e81`).
+2. Fallback draft models: the main model and then up to three fallbacks, for example Groq, then Hugging Face, then local Ollama. A model that is down, busy, rejects its key or writes an unusable reply hands over to the next, and the page names the model used. Keys stay in a local `.env` file (`b71d102`).
+3. Tickets with no detail about the problem now go to Triage. The demo rehearsal found that "Can someone call me back about this?" went to Security as urgent (`b71d102`).
+4. Fixes from the release check: the release test skips outside git, the language picker works after a form error, Hindi and Bangla wording is consistent, Hindi and Bangla pages show 24-hour times, and the README matches the screen labels (`b71d102`).
+
+**Checked:**
+
+1. Fresh native install from the zip in an empty folder, with an empty package cache: working app with 600 samples in 56 seconds.
+2. Docker install from the zip with no build cache: 86 seconds (43 to build, 43 to start healthy).
+3. Seven release-check agents. The Docker flow agent ran 51 checks with no problems, covering languages, the Security rule, replies, notes, idempotent import, reports, and data surviving a restart. The contents agent confirmed the checksum, exactly 600 balanced samples, and no private files. The others found small issues in the docs, wording and tests, which a Sonnet verifier confirmed and which were fixed.
+4. Demo rehearsal on the installed release, step by step, with Playwright.
+5. Full test suite: 234 tests pass.
+
+**Went wrong:** the first timed install measured 5.6 hours, because the laptop went to sleep in the middle of it. The Windows power log confirmed the sleep, so the measurement was thrown away and repeated.
+
