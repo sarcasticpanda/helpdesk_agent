@@ -27,7 +27,7 @@ On 16 December 2026 the app was tested in Chromium through Playwright, clicking 
 
 ## Still open
 
-1. Hinglish and Banglish drafts are sometimes in English, and one Bangla draft called the crash "a common problem for many users", which the thread did not say. Agents edit every draft before sending, and a native speaker still needs to review 20 drafts.
+1. Hinglish and Banglish drafts are sometimes in English, and one Bangla draft called the crash "a common problem for many users", which the thread did not say. Agents edit every draft before sending. The drafts were reviewed by bilingual AI agents, not by a human native speaker (`docs/LANGUAGE_REVIEW.md`).
 2. The draft model needs about 3.5 GB of memory. With many other programs open, Windows grew its page file until the disk was full, and the model could not load until memory was freed.
 
 ## Second and third passes (17 December 2026)

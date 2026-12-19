@@ -1,6 +1,6 @@
 # Language review
 
-**Who reviewed.** On 17 December 2026, three AI reviewer agents reviewed the work. Each was briefed as a bilingual speaker: English–Hindi (Delhi, types Hinglish daily), Hindi–Bangla (Kolkata, Hindi-speaking family), and Bangla–English (Dhaka, writes Banglish). They are not human native speakers. The brief's Day 5 review by a human Hindi or Bangla speaker is still required, and this record will be extended with it.
+**Who reviewed.** On 17 December 2026, three AI reviewer agents reviewed the work. Each was briefed as a bilingual speaker: English–Hindi (Delhi, types Hinglish daily), Hindi–Bangla (Kolkata, Hindi-speaking family), and Bangla–English (Dhaka, writes Banglish). They are not human native speakers. The brief asks for a human Hindi or Bangla speaker to check 20 drafts. No such reviewer was available for release 1.0.0, so every finding below comes from AI reviewers and should be read that way.
 
 ## 1. Customer pages
 
@@ -68,4 +68,4 @@ Each writing form has two worked examples, on scenarios unlike any reviewed tick
 
 **Conclusion.** With this 4B local model, drafts are a starting point that an agent must read and edit, and the app never sends one without the agent. Bangla, and especially Banglish, needs a stronger model for reliable drafts. The same settings (`HELPDESK_MODEL_ENDPOINT`, `HELPDESK_MODEL`, `HELPDESK_MODEL_API_KEY`) accept any OpenAI-compatible hosted model, and the same review should be repeated with it.
 
-**Still to do.** A human Hindi or Bangla speaker reviews the drafts on Day 5. The review will be recorded here with the reviewer's languages and scripts, the issues found, and the fixes made.
+**Not done in this release.** No human Hindi or Bangla speaker reviewed the drafts. The app never sends a draft without the agent, so an agent who reads the customer's language checks every reply before it goes out.

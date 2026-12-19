@@ -20,6 +20,7 @@ This release also changes the following:
 - A ticket with no detail about the problem, such as "Please help" or "ekta somossa ache, phone koren", now goes to Triage. Before, calibrated scores could send it confidently to a team. None of the 1,065 labelled tickets is affected.
 - The language picker on a form-error page now works, and Hindi and Bangla wording was made consistent (हिंदी, ग़लत, লিংকটি, বার্তা). Hindi and Bangla pages show 24-hour times.
 - The release's own test suite passes outside a git checkout, and the README matches the screen labels.
+- The README has a **Known limits** section, and the language review states that no human Hindi or Bangla speaker reviewed the drafts for this release.
 
 ## 0.3.0 — development build
 

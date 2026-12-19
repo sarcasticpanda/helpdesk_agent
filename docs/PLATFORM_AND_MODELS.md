@@ -26,7 +26,7 @@ Deskline is a responsive web application. Windows, macOS, Linux, iOS, and Androi
 
 ## Local draft check
 
-On 16 December 2026 the drafts were tried on one laptop (Ollama 0.33.1, CPU, about 17 output tokens per second) with one customer message in each writing form. Five messages is a smoke test, not a quality score. The Hindi and Bangla wording still needs the native-speaker review planned for Day 5.
+On 16 December 2026 the drafts were tried on one laptop (Ollama 0.33.1, CPU, about 17 output tokens per second) with one customer message in each writing form. Five messages is a smoke test, not a quality score. The Hindi and Bangla wording was reviewed later by bilingual AI agents, not by a human native speaker (`docs/LANGUAGE_REVIEW.md`).
 
 1. Ollama's OpenAI-compatible endpoint ignores `num_ctx`, so the model reserved its full context and failed with an 8 GB out-of-memory error. The app now calls the native `/api/chat` API with `num_ctx` 4096 and `keep_alive` 15 minutes. Before this, each draft also spent about 12 seconds reloading the model.
 2. The `qwen3:4b` tag is a reasoning model. It wrote its reasoning into the reply and hit the token limit, so the default is now `qwen3:4b-instruct`.

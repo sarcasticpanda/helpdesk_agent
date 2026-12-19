@@ -73,3 +73,16 @@ A plain record of what was done each day, what went wrong, and what was checked.
 
 **Went wrong:** the first timed install measured 5.6 hours, because the laptop went to sleep in the middle of it. The Windows power log confirmed the sleep, so the measurement was thrown away and repeated.
 
+## Day 5 · Saturday 19 December 2026
+
+**Built:** the final documentation pass and the submission.
+
+1. The README now has a **Known limits** section: category accuracy on fresh text, the local model's draft quality, and the missing human language review.
+2. No human Hindi or Bangla speaker was available to check the 20 drafts, as the brief asks. The README, the language review, the browser test record and the model notes now say so plainly, instead of describing the review as still to come. The finishing plan marks the step as not done.
+3. The finishing plan's Day 3 and Day 4 steps are ticked, and the first plan says it is kept as written.
+4. The release zip `dist/helpdesk-1.0.0.zip` was rebuilt from the final commit.
+
+**Checked:** the full test suite passes, and the release script confirmed the zip holds the source, the 600 samples and the docs, with nothing private.
+
+**Submitted:** the release zip, the README and the demo video, in one Google Drive folder.
+

@@ -143,6 +143,12 @@ Each queue belongs to a team, and staff open only their teams' tickets. Use a se
 
 Use `docker compose down` to stop and uninstall the Compose containers while retaining their volumes. Back up the database before using `docker compose --profile local-model down --volumes`, which also removes the stored data and model volumes. For native Python, stop the process and remove the extracted directory after backing up `runtime/` if you need to retain tickets.
 
+## Known limits
+
+1. Category accuracy is lower on realistic text than on the synthetic samples: 76% on 150 fresh tickets written without seeing the training data, against 92% on the 600 samples. Banglish is the weakest form at 63%. Uncertain tickets go to Triage, and agent transfers show up in the routing accuracy report.
+2. With the default 4B local model, every draft needs reading and editing, and Banglish drafts are often blocked as unusable. A hosted model gives faster and better drafts (see **Hosted models and fallbacks**).
+3. No human Hindi or Bangla speaker reviewed the drafted replies for this release. Bilingual AI reviewer agents did, and their findings are in the language review below.
+
 ## Design and evaluation
 
 1. [Requirements and reviewer checks](docs/REQUIREMENTS.md) records what Cehpoint asked for, the grading rubric, and the portal schedule.
@@ -151,7 +157,7 @@ Use `docker compose down` to stop and uninstall the Compose containers while ret
 4. [Dataset and evaluation](docs/DATA_AND_EVALUATION.md) covers the 600 labelled tickets, the training-only rows, the blind fresh holdout, the Security rule, and reply review.
 5. [Platform and model decisions](docs/PLATFORM_AND_MODELS.md) covers deployment, misspellings, code-switching, and the future speech pilot.
 6. [Measured accuracy](docs/ACCURACY.md) reports full-sample, validation, held-out and fresh-holdout results per language, with romanised writing shown separately. Rebuild it with `uv run --locked python -m scripts.evaluate --holdout data/fresh_holdout.jsonl --output docs/ACCURACY.md`.
-7. [Language review](docs/LANGUAGE_REVIEW.md) records the review of the customer pages and of 20 Hindi and Bangla drafts by bilingual AI reviewer agents, and the human review still to come.
+7. [Language review](docs/LANGUAGE_REVIEW.md) records the review of the customer pages and of 20 Hindi and Bangla drafts by bilingual AI reviewer agents. No human Hindi or Bangla speaker reviewed them for this release.
 8. [Browser test record](docs/BROWSER_TEST.md) covers click-throughs of the customer and staff pages in all five writing forms, and the problems they found.
 9. [Work log](docs/WORK_LOG.md) records what was done each day and how it was checked.
 10. [Demo script](docs/DEMO_SCRIPT.md) is the five-minute walkthrough used for the video.
