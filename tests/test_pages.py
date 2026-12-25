@@ -219,3 +219,27 @@ def test_page_templates_have_no_dashes_or_inline_styles_and_use_local_times(name
     assert "\u2013" not in source and "\u2014" not in source
     assert "style=" not in source and "<script>" not in source
     assert "timestamp(" not in source
+
+
+def test_stylesheet_blocks_are_closed_and_free_of_merge_leftovers():
+    # A lost closing brace nests every later rule inside the block above it, so those rules
+    # only apply on phones (this happened once when three style blocks were merged).
+    source = (TEMPLATES.parent / "static" / "main.css").read_text(encoding="utf-8")
+    code = re.sub(r"/\*.*?\*/", "", source, flags=re.S)
+    code = re.sub(r"'[^'\n]*'|\"[^\"\n]*\"", "''", code)
+    depth = 0
+    for number, line in enumerate(code.splitlines(), 1):
+        if line.strip() and not line.startswith((" ", "\t", "}")):
+            # Rules written at the left edge are top-level rules, so no block may still be open there.
+            assert depth == 0, f"the block before line {number} is never closed"
+        depth += line.count("{") - line.count("}")
+        assert depth >= 0, f"extra closing brace near line {number}"
+    assert depth == 0, "a block in main.css is never closed"
+    assert not re.search(r"^(<<<<<<<|=======|>>>>>>>)", source, re.M)
+
+
+@pytest.mark.parametrize("name", sorted(path.name for path in TEMPLATES.glob("*.html")))
+def test_every_template_has_no_dashes_inline_styles_or_inline_scripts(name):
+    source = (TEMPLATES / name).read_text(encoding="utf-8")
+    assert "\u2013" not in source and "\u2014" not in source
+    assert "style=" not in source and not re.search(r"<script(?![^>]*\bsrc=)", source)

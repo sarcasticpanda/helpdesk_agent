@@ -712,6 +712,7 @@ h2[tabindex="-1"]:focus { outline: none; }
     .language-picker { display: flex; width: 100%; }
     .language-picker a { flex: 1 1 0; justify-content: center; min-height: 2.75rem; }
     .error-panel .page-actions .button { width: 100%; }
+}
 
 /* Reports additions */
 .report-grid + .report-grid { margin-top: .65rem; }
@@ -740,3 +741,13 @@ h2[tabindex="-1"]:focus { outline: none; }
     .corrections td { padding: .1rem 0; border: 0; }
     .corrections td[data-label]::before { content: attr(data-label) ": "; color: var(--ink-muted); font-weight: 600; }
 }
+
+/* One disclosure style everywhere: card sections get the boxed chevron, inline toggles a plain one. Both turn when open. */
+:is(.details-panel, .new-reply) > summary, details.nested > summary { list-style: none; }
+:is(.details-panel, .new-reply) > summary::-webkit-details-marker, details.nested > summary::-webkit-details-marker { display: none; }
+:is(.details-panel, .new-reply) > summary::before {
+    content: '›'; display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; margin-inline-end: .6rem; vertical-align: middle;
+    border-radius: var(--r-tag); background: var(--accent-wash); color: var(--accent); font-size: 1.2rem; line-height: 1; transition: transform 150ms ease;
+}
+details.nested > summary::before { content: '›'; display: inline-block; width: 1rem; margin-inline-end: .2rem; text-align: center; font-size: 1.2rem; line-height: 1; transition: transform 150ms ease; }
+:is(.details-panel, .new-reply, details.nested)[open] > summary::before { transform: rotate(90deg); }
