@@ -115,7 +115,10 @@ def select_route(prediction: Classification, subject: str, body: str, rules: lis
     if is_security_incident(subject, body):
         return Decision("security", "Account compromise or ransomware report", replace(prediction, category="security", urgency="urgent"))
     if not has_problem_words(subject, body):
-        return Decision("triage", "Review needed: the message does not describe the problem yet", prediction)
+        # With no problem described, a category or urgency is a guess (the model reads "please help" as urgent),
+        # so Triage sees them as uncertain and the first reply gets the normal target.
+        return Decision("triage", "Review needed: the message does not describe the problem yet",
+                        replace(prediction, category=None, urgency=None))
     uncertain = [key for key in ("language", "category", "urgency") if not getattr(prediction, key) or getattr(prediction, f"{key}_confidence") < threshold]
     if uncertain:
         return Decision("triage", "Review needed for " + ", ".join(uncertain), prediction)

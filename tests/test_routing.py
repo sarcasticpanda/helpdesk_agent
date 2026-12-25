@@ -100,6 +100,9 @@ def test_messages_without_problem_details_go_to_triage_even_when_scores_look_con
     confident = Classification("en", "latin", "security", "urgent", 0.99, 0.99, 0.99)
     decision = select_route(confident, subject, body, [], 0.45)
     assert decision.queue == "triage" and "does not describe the problem" in decision.reason
+    # The model's category and urgency are guesses here, so they are left for Triage to set.
+    assert decision.effective.category is None and decision.effective.urgency is None
+    assert decision.effective.language == "en"
 
 
 @pytest.mark.parametrize(("subject", "body"), [
