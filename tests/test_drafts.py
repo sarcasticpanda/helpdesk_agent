@@ -334,3 +334,40 @@ def test_a_thread_without_a_customer_message_is_not_retried_on_other_models(monk
 
 def test_model_labels_never_include_the_key():
     assert GROQ.label == "big-model on api.groq.com" and "groq-key" not in GROQ.label
+
+
+def test_translation_sends_worked_examples_then_the_message_with_a_strict_setting(monkeypatch):
+    calls = _mock_provider(monkeypatch, document={"message": {"content": '"My money was deducted twice."'}, "done_reason": "stop"})
+    english = drafts.translate_to_english("Mera paisa do baar kat gaya", LOCAL)
+    assert english == "My money was deducted twice."  # quotes the model echoed back are removed
+    request = calls[0][1]
+    roles = [message["role"] for message in request["messages"]]
+    assert roles == ["system", "user", "assistant", "user", "assistant", "user", "assistant", "user"]
+    last = request["messages"][-1]["content"]
+    assert '"Mera paisa do baar kat gaya"' in last and last.endswith("Translate this message into English.")
+    assert request["options"]["temperature"] == 0.0 and request["options"]["num_predict"] == 1_200
+
+
+@pytest.mark.parametrize(("translation", "usable"), [
+    ("Mera paisa do baar kat gaya hai, kripya refund kijiye.", False),  # Hinglish handed back untranslated
+    ("Amar taka dubar kete geche, apnar team ki dekhbe? Amader jonno", False),  # Banglish handed back
+    ("My money was deducted twice. Please refund it. Order 4471, name Hai Nguyen.", True),
+])
+def test_translation_that_is_still_hinglish_or_banglish_is_refused(monkeypatch, translation, usable):
+    _mock_provider(monkeypatch, document={"message": {"content": translation}, "done_reason": "stop"})
+    if usable:
+        assert drafts.translate_to_english("source text", LOCAL) == translation
+    else:
+        with pytest.raises(drafts.DraftError, match="usable English translation"):
+            drafts.translate_to_english("source text", LOCAL)
+
+
+def test_long_messages_are_cut_before_translation_and_failures_speak_about_translation(monkeypatch):
+    calls = _mock_provider(monkeypatch, document={"message": {"content": "A long message."}, "done_reason": "stop"})
+    drafts.translate_to_english("क" * 5_000, LOCAL)
+    assert "क" * drafts.TRANSLATION_SOURCE_CHARS + '"' in calls[0][1]["messages"][-1]["content"]
+    assert "क" * (drafts.TRANSLATION_SOURCE_CHARS + 1) not in calls[0][1]["messages"][-1]["content"]
+    _mock_provider(monkeypatch, status=503, document={"error": "busy"})
+    with pytest.raises(drafts.DraftError) as raised:
+        drafts.translate_with_fallbacks("Mera paisa", (GROQ, LOCAL))
+    assert "translate this message" in str(raised.value) and "write the reply" not in str(raised.value)

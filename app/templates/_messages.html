@@ -15,7 +15,7 @@
         {% set translated = translations.get(message.id) if translations is defined else None %}
         {% if translated %}
         <div class="translation" id="translation-{{ message.id }}" tabindex="-1" autofocus>
-            <p>English translation by {{ translated.model }}. For you only: the customer never sees it. Check names and numbers against the original.</p>
+            <p>English translation by {{ translated.model }}. For you only: the customer never sees it. Check names and numbers against the original.{% if translated.partial %} Only the first {{ '{:,}'.format(translated.limit) }} characters were translated.{% endif %}</p>
             <p lang="en">{{ translated.text }}</p>
         </div>
         {% elif translatable is defined and translatable %}

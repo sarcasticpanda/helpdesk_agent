@@ -207,3 +207,15 @@ def test_another_teams_saved_reply_cannot_be_inserted_and_typed_text_is_kept(des
     shared = lead.get(url).text
     assert shared.count('name="reply_id"') == 0 and "Add an internal note" in shared
     assert lead.post(url + "/insert-reply", data={"csrf": csrf, "body": "", "reply_id": str(secret)}).status_code == 403
+
+
+def test_show_in_english_says_when_only_the_start_of_a_long_message_was_translated(desk, monkeypatch):
+    app, database, _ = desk
+    reference = make_ticket(database, subject="Lamba sandesh", body="Mera paisa kat gaya. " * 120)  # about 2,500 characters
+    with database.connect(write=True) as db:
+        db.execute("UPDATE tickets SET language = 'hi', script = 'latin' WHERE reference = ?", (reference,))
+        message_id = db.execute("SELECT id FROM messages").fetchone()[0]
+    monkeypatch.setattr("app.drafts.translate_to_english", lambda text, model: "My money was deducted.")
+    agent, csrf = signed_in(app, "agent")
+    page = agent.post(f"/staff/tickets/{reference}/translate", data={"csrf": csrf, "message_id": message_id}).text
+    assert "Only the first 2,000 characters were translated." in page

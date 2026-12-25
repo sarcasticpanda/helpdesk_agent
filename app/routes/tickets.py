@@ -16,7 +16,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ..auth import digest
 from ..customer_copy import customer_link
-from ..drafts import DraftError, draft_with_fallbacks, translate_with_fallbacks
+from ..drafts import TRANSLATION_SOURCE_CHARS, DraftError, draft_with_fallbacks, translate_with_fallbacks
 from ..errors import Forbidden, Invalid, NotFound
 from ..labels import LABELS, LANGUAGES, QUEUES, STATUSES
 from ..replies import replies_for_ticket, reply_text
@@ -312,7 +312,9 @@ async def translate_message(request: Request, reference: str):
     except DraftError as exc:
         return ticket_page(request, reference, error=f"{exc} The original message is unchanged.")
     LOGGER.info("message translated reference=%s model=%s", reference, used.label)
-    return ticket_page(request, reference, translations={message["id"]: {"text": text, "model": used.label}})
+    partial = len(message["body"].strip()) > TRANSLATION_SOURCE_CHARS
+    translated = {"text": text, "model": used.label, "partial": partial, "limit": TRANSLATION_SOURCE_CHARS}
+    return ticket_page(request, reference, translations={message["id"]: translated})
 
 
 @router.post("/staff/tickets/{reference}/draft")
