@@ -6,3 +6,4 @@ __pycache__/
 /settings.toml
 /runtime/
 /dist/
+/.claude/
