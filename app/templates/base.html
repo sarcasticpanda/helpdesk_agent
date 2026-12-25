@@ -20,6 +20,7 @@
             {% set path = request.url.path %}
             <div class="nav-links">
                 <a href="/staff/queues" {% if path.startswith('/staff/queues') or path.startswith('/staff/tickets') %}aria-current="page"{% endif %}>Queues</a>
+                <a href="/staff/replies" {% if path.startswith('/staff/replies') %}aria-current="page"{% endif %}>Replies</a>
                 <a href="/staff/notifications" {% if path == '/staff/notifications' %}aria-current="page"{% endif %}>Notifications{% if unread %}<span class="count-badge" aria-label="{{ unread }} unread">{{ unread if unread < 100 else '99+' }}</span>{% endif %}</a>
                 <a href="/staff/import" {% if path == '/staff/import' %}aria-current="page"{% endif %}>Import</a>
                 <a href="/staff/reports" {% if path == '/staff/reports' %}aria-current="page"{% endif %}>Reports</a>

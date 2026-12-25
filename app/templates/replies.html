@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+{% macro reply_fields(reply) %}
+<div class="field-grid">
+    <label>Title<input name="title" maxlength="{{ max_title }}" value="{{ reply.title }}" autocomplete="off" required{{ text_attrs(reply.title) }}><span class="hint">Staff see the title when they pick a reply.</span></label>
+    <label>Writing form<select name="writing_form">{% for key, label in form_options.items() %}<option value="{{ key }}" {% if reply.form_key == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label>Category<select name="category"><option value="">Any category</option>{% for key, name in labels.category.items() %}<option value="{{ key }}" {% if reply.category == key %}selected{% endif %}>{{ name }}</option>{% endfor %}</select><span class="hint">Offered first on tickets in this category.</span></label>
+    <label>Team<select name="team"><option value="">All teams</option>{% for key, name in queues.items() %}<option value="{{ key }}" {% if reply.team == key %}selected{% endif %}>{{ name }} team only</option>{% endfor %}</select><span class="hint">Admins can use every reply.</span></label>
+</div>
+<label>Reply text<textarea name="body" rows="7" maxlength="{{ max_body }}" required{{ text_attrs(reply.body) }}>{{ reply.body }}</textarea><span class="hint">Customers read this text. Write it in the writing form you chose. Never ask for a password or OTP, and never promise a refund or a time.</span></label>
+{% endmacro %}
+{% block title %}Saved replies · Deskline{% endblock %}
+{% block content %}
+{% set is_admin = request.state.staff.role == 'admin' %}
+<div class="page-heading">
+    <div>
+        <h1>Saved replies</h1>
+        <p class="muted">Ready-made answers in each form customers write in. Start a ticket reply from one, then edit it before you send it.{% if not is_admin %} Admins add and change saved replies.{% endif %}</p>
+    </div>
+</div>
+{% if saved %}<p class="notice" role="status">{{ saved }}</p>{% endif %}
+
+{% if is_admin %}
+<details class="surface compact new-reply" id="new-reply" {% if editing == 'new' %}open{% endif %}>
+    <summary>Add a saved reply</summary>
+    <form class="fields" method="post" action="/staff/replies#new-reply">
+        <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+        {% if editing == 'new' %}{% include '_error.html' %}{% endif %}
+        {{ reply_fields(typed if editing == 'new' else {}) }}
+        <div class="form-action"><button class="button primary">Add reply</button></div>
+    </form>
+</details>
+{% endif %}
+
+<nav class="form-jump" aria-label="Writing forms">
+    {% for group in groups %}<a class="button secondary small-button" href="#form-{{ group.key }}">{{ group.name }}</a>{% endfor %}
+</nav>
+
+{% for group in groups %}
+<section class="surface reply-group" id="form-{{ group.key }}" aria-labelledby="form-{{ group.key }}-heading">
+    <div class="section-heading"><h2 id="form-{{ group.key }}-heading">{{ group.label }}</h2><span class="muted small">{{ group.replies|length }} {{ 'reply' if group.replies|length == 1 else 'replies' }}</span></div>
+    {% if group.replies %}
+    <ul class="reply-list">
+        {% for reply in group.replies %}
+        <li id="reply-{{ reply.id }}">
+            <details {% if editing == reply.id %}open{% endif %}>
+                <summary>
+                    <strong class="reply-title"{{ text_attrs(reply.title) }}>{{ reply.title }}</strong>
+                    <span class="reply-tags">
+                        <span class="tag{% if not reply.category %} plain{% endif %}">{{ labels.category[reply.category] if reply.category else 'Any category' }}</span>
+                        <span class="tag{% if not reply.team %} plain{% endif %}">{{ queues[reply.team] ~ ' team only' if reply.team else 'All teams' }}</span>
+                    </span>
+                    <span class="edit-hint" aria-hidden="true">{{ 'Edit' if is_admin else 'Read' }}</span>
+                    {# The full text is inside the details, so screen readers skip this shortened copy. #}
+                    <span class="reply-preview" aria-hidden="true"{{ text_attrs(reply.body) }}>{{ reply.body }}</span>
+                </summary>
+                {% if is_admin %}
+                <form class="fields" method="post" action="/staff/replies/{{ reply.id }}#reply-{{ reply.id }}">
+                    <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                    {% if editing == reply.id %}{% include '_error.html' %}{% endif %}
+                    {{ reply_fields(typed if editing == reply.id else reply) }}
+                    <div class="form-action">
+                        <button class="button primary">Save changes</button>
+                        <button class="button danger-text" formaction="/staff/replies/{{ reply.id }}/delete" formnovalidate>Remove reply</button>
+                    </div>
+                </form>
+                {% else %}
+                <p class="reply-full"{{ text_attrs(reply.body) }}>{{ reply.body }}</p>
+                {% endif %}
+            </details>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="quiet-state small">No saved replies in {{ group.name }} yet.</p>
+    {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

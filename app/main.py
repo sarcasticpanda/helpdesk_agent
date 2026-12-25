@@ -19,7 +19,7 @@ from .display import TEMPLATE_HELPERS, utc_text
 from .errors import Forbidden, NotFound
 from .intake import create_ticket, validated_submission
 from .labels import APPROVAL_STATUSES, LABELS, QUEUES, STATUSES, TEAM_ROLES
-from .routes import account, admin, people, public, tickets
+from .routes import account, admin, people, public, replies, tickets
 from .settings import ROOT, Settings
 from .sla import sla_state, sla_text
 from .web import MAX_UPLOAD_BYTES, page
@@ -95,7 +95,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Deskline Helpdesk", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.database, app.state.templates = settings, database, templates
     app.mount("/static", StaticFiles(directory=ROOT / "app" / "static"), name="static")
-    for module in (public, account, tickets, admin, people):
+    for module in (public, account, tickets, admin, people, replies):
         app.include_router(module.router)
 
     def error_page(request: Request, status: int, message: str):

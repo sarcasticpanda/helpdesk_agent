@@ -599,3 +599,20 @@ kbd { display: inline-block; min-width: 1.5em; padding: .05rem .35rem; border: 1
     .masthead, .detail-tools, .composer, .status-strip { display: none; }
     body { background: #fff; }
 }
+
+/* Saved replies additions ----------------------------------------------- */
+.new-reply { margin-bottom: .85rem; }
+.new-reply > summary { color: var(--accent); }
+.form-jump { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .85rem; }
+.new-reply, .reply-group, .reply-list > li { scroll-margin-top: 1.5rem; }
+.reply-list > li:target { border-inline-start: 3px solid var(--accent-solid); padding-inline-start: .75rem; }
+.reply-list summary { list-style: none; }
+.reply-list summary::-webkit-details-marker { display: none; }
+.reply-title { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.reply-tags { display: flex; flex-wrap: wrap; gap: .35rem; }
+.reply-list summary .reply-preview { flex-basis: 100%; margin-top: 0; font-weight: 400; }
+.reply-list details[open] .reply-preview { display: none; }
+.reply-list summary:hover .edit-hint { background: var(--accent-wash); }
+.reply-list details[open] .edit-hint::after { transform: rotate(90deg); }
+.reply-full { margin-top: .6rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply-list .fields { margin-top: .85rem; padding: 1rem; border-radius: var(--r-control); background: var(--surface-sunken); border: 1px solid var(--line); }

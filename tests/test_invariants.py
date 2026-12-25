@@ -4,6 +4,7 @@ Each test bypasses the application and writes SQL directly, so it proves the
 database refuses the state even if a code path forgot to check.
 """
 
+import itertools
 import re
 import sqlite3
 import threading
@@ -13,8 +14,9 @@ import pytest
 from app.auth import bootstrap_staff
 from app.classification import Classification
 from app.db import MIGRATIONS, Database, statements
+from app.display import WRITING_FORMS
 from app.intake import create_ticket, validated_submission
-from app.labels import QUEUES
+from app.labels import CATEGORIES, LANGUAGES, QUEUES, SCRIPTS
 
 
 class FixedClassifier:
@@ -70,6 +72,35 @@ def test_team_keys_in_migrations_match_the_queue_vocabulary():
     assert checks, "002_teams.sql should constrain team keys"
     for check in checks:
         assert set(re.findall(r"'(\w+)'", check)) == set(QUEUES)
+
+
+def test_saved_reply_checks_match_the_label_vocabulary():
+    sql = (MIGRATIONS / "005_saved_replies.sql").read_text(encoding="utf-8")
+    table = sql.split("CREATE TABLE saved_replies", 1)[1].split(");", 1)[0]
+
+    def keys(column):
+        check = re.search(rf"CHECK \({column} IN \(([^)]*)\)\)", table)
+        assert check, f"005_saved_replies.sql should constrain {column}"
+        return set(re.findall(r"'(\w+)'", check.group(1)))
+
+    assert keys("language") == set(LANGUAGES)
+    assert keys("script") == {script for _, script in WRITING_FORMS} and keys("script") <= set(SCRIPTS)
+    assert keys("category") == set(CATEGORIES)
+    assert keys("team") == set(QUEUES)
+
+
+def test_saved_replies_accept_only_the_five_writing_forms(db):
+    for language, script in itertools.product(LANGUAGES, SCRIPTS):
+        insert = ("INSERT INTO saved_replies(title, body, language, script, created_at, updated_at) "
+                  "VALUES (?, 'Text', ?, ?, '2026-01-01', '2026-01-01')")
+        if (language, script) in WRITING_FORMS:
+            write(db, insert, f"{language} {script}", language, script)
+        else:
+            refused(db, insert, f"{language} {script}", language, script, rule="CHECK")
+    refused(db, "INSERT INTO saved_replies(title, body, language, script, team, created_at, updated_at) "
+                "VALUES ('Sales', 'Text', 'en', 'latin', 'sales', '2026-01-01', '2026-01-01')", rule="CHECK")
+    refused(db, "INSERT INTO saved_replies(title, body, language, script, created_at, updated_at) "
+                "VALUES ('', 'Text', 'en', 'latin', '2026-01-01', '2026-01-01')", rule="CHECK")
 
 
 def test_ticket_cannot_be_resolved_while_an_approval_is_pending(db):
