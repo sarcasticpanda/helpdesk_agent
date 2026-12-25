@@ -116,21 +116,29 @@ SAVED = {
     "threshold": "Confidence threshold saved.", "save": "Routing rule saved.", "delete": "Routing rule removed.",
     "share_save": "Share rule saved.", "share_delete": "Share rule removed.",
 }
+RULE_FIELDS = ("name", "priority", "queue", *MATCH_FIELDS)
 
 
-def routing_page(request: Request, *, error=None, saved=None, preview=None, subject="", body=""):
+def routing_page(request: Request, *, error=None, error_at=None, error_field=None, draft=None, saved=None, preview=None,
+                 subject="", body="", add_open=False):
+    """The routing page. ``error_at`` names the form an error belongs to, so the page shows it there and keeps what was typed."""
     with database(request).connect() as db:
         settings_row = db.execute("SELECT * FROM routing_settings WHERE id = 1").fetchone()
         rules = db.execute("SELECT * FROM routing_rules ORDER BY priority, id").fetchall()
         sharing = share_rules(db)
+    forms = {"threshold", "preview", "new-rule", "new-share", *(f"rule-{rule['id']}" for rule in rules),
+             *(f"share-{rule['id']}" for rule in sharing)}
+    if error_at not in forms:
+        error_at = error_field = None  # the error shows at the top of the page instead
     return page(request, "routing.html", status=422 if error else 200, rules=rules, settings_row=settings_row, error=error,
-                saved=saved, preview=preview, subject=subject, body=body, share_rules=sharing, share_fields=SHARE_RULE_FIELDS)
+                error_at=error_at, error_field=error_field, draft=draft or {}, saved=saved, preview=preview, subject=subject,
+                body=body, share_rules=sharing, share_fields=SHARE_RULE_FIELDS, add_open=add_open)
 
 
 @router.get("/staff/routing")
-def routing_settings(request: Request, saved: str = ""):
+def routing_settings(request: Request, saved: str = "", add: str = ""):
     require_staff(request, admin=True)
-    return routing_page(request, saved=SAVED.get(saved))
+    return routing_page(request, saved=SAVED.get(saved), add_open=add == "rule")
 
 
 def apply_routing_action(db, action: str, form) -> str:
@@ -157,14 +165,34 @@ def apply_routing_action(db, action: str, form) -> str:
     raise Invalid("Choose a routing action.")
 
 
+def failed_form(action: str, form) -> tuple[str | None, dict]:
+    """The form a failed action came from and what was typed into it, so the page shows the error there and keeps the input."""
+    if action == "threshold":
+        return "threshold", {}
+    kind = {"save": "rule", "delete": "rule", "share_save": "share", "share_delete": "share"}.get(action)
+    rule_id = form_int(form, "rule_id")
+    if not kind or (rule_id is None and form_text(form, "rule_id")):
+        return None, {}  # an unknown action or a garbled id: the error shows at the top of the page
+    place = f"{kind}-{rule_id}" if rule_id else f"new-{kind}"
+    if not action.endswith("save"):
+        return place, {}
+    fields = RULE_FIELDS if kind == "rule" else (*SHARE_RULE_FIELDS, "team")
+    draft = {key: form_text(form, key) for key in fields} | {"enabled": form_text(form, "enabled") == "on"}
+    return place, draft | ({"id": rule_id} if rule_id else {})
+
+
 @router.post("/staff/routing")
 async def edit_routing(request: Request):
     staff, form = await staff_form(request, admin=True)
     action = form_text(form, "action")
     if action == "preview":
         subject, body = form_text(form, "subject"), form_text(form, "body", multiline=True)
-        if not 1 <= len(subject) <= 160 or not body.strip() or len(body) > 6000:
-            return routing_page(request, error="Enter a subject and message to preview.", subject=subject, body=body)
+        if not 1 <= len(subject) <= 160:
+            return routing_page(request, error="Enter an example subject of up to 160 characters.", error_at="preview",
+                                error_field="subject", subject=subject, body=body)
+        if not body.strip() or len(body) > 6000:
+            return routing_page(request, error="Enter an example message of up to 6,000 characters.", error_at="preview",
+                                error_field="body", subject=subject, body=body)
         prediction = await run_in_threadpool(request.app.state.classifier.predict, subject, body)
         with database(request).connect() as db:
             policy = load_policy(db)
@@ -178,5 +206,7 @@ async def edit_routing(request: Request):
             detail = apply_routing_action(db, action, form)
             audit(db, None, staff["id"], "Routing settings updated", detail)
     except Invalid as exc:
-        return routing_page(request, error=str(exc))
+        error_at, draft = failed_form(action, form)
+        field = "threshold" if action == "threshold" else getattr(exc, "field", None)
+        return routing_page(request, error=str(exc), error_at=error_at, error_field=field, draft=draft)
     return RedirectResponse(f"/staff/routing?saved={action}", 303)

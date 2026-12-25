@@ -7,25 +7,44 @@
     'account': 'Sign-in, profile, and access changes.',
     'general': 'Everything that fits no other team.',
 } %}
-{% macro team_selects(person) %}
+{# One set of words everywhere on this page: admin, team lead, member. #}
+{% set role_words = {'lead': 'Team lead', 'member': 'Member'} %}
+{% macro form_error(place) %}{% if error and error_at == place %}<p class="notice error" id="{{ place }}-error" role="alert" tabindex="-1" autofocus>{{ error }}</p>{% endif %}{% endmacro %}
+{% macro invalid(place, field) %}{% if error_at == place and error_field == field %} aria-invalid="true" aria-describedby="{{ place }}-error"{% endif %}{% endmacro %}
+{% macro team_selects(chosen) %}
 <fieldset class="team-roles">
     <legend>Teams</legend>
     <div class="field-grid">
         {% for key, name in queues.items() %}
-        <label>{{ name }}<select name="team_{{ key }}"><option value="">Not in team</option>{% for role, label in team_roles.items() %}<option value="{{ role }}" {% if person and person.teams.get(key) == role %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <label>{{ name }}<select name="team_{{ key }}"><option value="">Not in team</option>{% for role in team_roles %}<option value="{{ role }}" {% if chosen.get(key) == role %}selected{% endif %}>{{ role_words[role] }}</option>{% endfor %}</select></label>
         {% endfor %}
     </div>
 </fieldset>
+{% endmacro %}
+{% macro person_summary(person, can_edit) %}
+<span class="person-name"><strong>{{ person.name }}</strong><span class="muted small">{{ person.username }}</span></span>
+<span class="person-tags">
+    {% if person.is_owner %}<span class="tag">Owner</span>{% elif person.role == 'admin' %}<span class="tag">Admin</span>{% endif %}
+    {% if not person.active %}<span class="tag muted-tag">Inactive</span>{% endif %}
+    {% set teams = namespace(leads=[], members=[]) %}
+    {% for key, name in queues.items() if key in person.teams %}{% if person.teams[key] == 'lead' %}{% set teams.leads = teams.leads + [name] %}{% else %}{% set teams.members = teams.members + [name] %}{% endif %}{% endfor %}
+    {% set leads, members = teams.leads, teams.members %}
+    <span class="muted small person-teams">{% if leads %}Team lead: {{ leads|join(', ') }}{% endif %}{% if leads and members %} · {% endif %}{% if members %}Member: {{ members|join(', ') }}{% endif %}{% if not person.teams %}{{ 'Sees every team' if person.role == 'admin' else 'No team yet' }}{% endif %}</span>
+    {% if can_edit %}<span class="edit-hint" aria-hidden="true">Edit</span>{% endif %}
+</span>
 {% endmacro %}
 {% block title %}People and teams · Deskline{% endblock %}
 {% block content %}
 {% set staff = request.state.staff %}
 {% set is_admin = staff.role == 'admin' %}
-<div class="page-heading"><div><h1>People and teams</h1><p class="muted">{% if is_admin %}Add people, put them in teams, and choose team leads.{% else %}See who works in each team.{% if manages %} You can change members of the teams you lead.{% endif %}{% endif %}</p></div>{% if is_admin %}<a class="button primary" href="#add-person">Add person</a>{% endif %}</div>
-{% if saved %}<p class="notice" role="status">{{ saved }}{% for team in leaderless %} The {{ queues[team] }} team has no lead now. Only admins can manage its members until you appoint one.{% endfor %}</p>{% endif %}
-{% include '_error.html' %}
+<div class="page-heading">
+    <div><h1>People and teams</h1><p class="muted">{% if is_admin %}Add people, put them in teams, and choose team leads.{% else %}See who works in each team.{% if manages %} As a team lead, you can add and remove members of your team.{% endif %}{% endif %}</p></div>
+    {% if is_admin %}<div class="page-actions"><a class="button primary" href="#add-person">Add person</a></div>{% endif %}
+</div>
+{% if saved %}<p class="notice" role="status" tabindex="-1" autofocus>{{ saved }}{% for team in leaderless %} The {{ queues[team] }} team has no lead now. Only admins can manage its members until you appoint one.{% endfor %}</p>{% endif %}
+{% if not error_at %}{% include '_error.html' %}{% endif %}
 {% if issued %}
-<div class="notice credential" role="status">
+<div class="notice credential" role="status" tabindex="-1" autofocus>
     <p><strong>{{ 'Account created' if issued.new else 'Password reset' }} for {{ issued.username }}.</strong> Share this temporary password privately. It is shown only once, and they must choose a new password when they sign in.</p>
     <p><code class="secret">{{ issued.password }}</code></p>
 </div>
@@ -35,15 +54,17 @@
     <h2 id="teams-heading" class="section-title">Teams</h2>
     <div class="team-grid">
         {% for key, name in queues.items() %}
+        {% set place = 'team-' ~ key %}
         <article class="surface compact team-card" id="team-{{ key }}" aria-labelledby="team-{{ key }}-name">
             <div class="section-heading"><h3 id="team-{{ key }}-name">{{ name }}</h3><span class="muted small">{{ rosters[key]|length }} {{ 'person' if rosters[key]|length == 1 else 'people' }}</span></div>
             <p class="muted small">{{ team_help[key] }}</p>
+            {{ form_error(place) }}
             {% if rosters[key] %}
             <ul class="roster">
                 {% for person in rosters[key] %}
                 <li>
                     <span>{{ person.name }}</span>
-                    {% if person.role == 'lead' %}<span class="tag">Lead</span>{% endif %}
+                    {% if person.role == 'lead' %}<span class="tag">Team lead</span>{% endif %}
                     {% if key in manages and (is_admin or person.role == 'member') %}
                     <form method="post" action="/staff/teams/{{ key }}" class="roster-remove">
                         <input type="hidden" name="csrf" value="{{ request.state.csrf }}"><input type="hidden" name="user_id" value="{{ person.id }}"><input type="hidden" name="role" value="">
@@ -54,18 +75,16 @@
                 {% endfor %}
             </ul>
             {% else %}<p class="quiet-state small">No one is in this team yet.</p>{% endif %}
-            {% if key in manages %}
-            {% if candidates[key] %}
-            <details class="nested roster-add">
+            {% if key in manages and candidates[key] %}
+            <details class="nested roster-add" {% if error_at == place %}open{% endif %}>
                 <summary>Add member<span class="visually-hidden"> to {{ name }}</span></summary>
                 <form class="filters" method="post" action="/staff/teams/{{ key }}">
                     <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
-                    <label class="pick-person">Person<select name="user_id">{% for person in candidates[key] %}<option value="{{ person.id }}">{{ person.name }}</option>{% endfor %}</select></label>
-                    {% if is_admin %}<label class="role-pick">Role<select name="role">{% for role, label in team_roles.items() %}<option value="{{ role }}" {% if role == 'member' %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="role" value="member">{% endif %}
+                    <label class="pick-person">Person<select name="user_id"{{ invalid(place, 'user_id') }}>{% for person in candidates[key] %}<option value="{{ person.id }}">{{ person.name }}</option>{% endfor %}</select></label>
+                    {% if is_admin %}<label class="role-pick">Role<select name="role">{% for role in team_roles %}<option value="{{ role }}" {% if role == 'member' %}selected{% endif %}>{{ role_words[role] }}</option>{% endfor %}</select></label>{% else %}<input type="hidden" name="role" value="member">{% endif %}
                     <button class="button secondary">Add to {{ name }}</button>
                 </form>
             </details>
-            {% endif %}
             {% endif %}
         </article>
         {% endfor %}
@@ -74,41 +93,37 @@
 
 <section class="surface stacked" aria-labelledby="people-heading">
     <div class="section-heading"><h2 id="people-heading">Everyone</h2><span class="muted small">{{ people|selectattr('active')|list|length }} active</span></div>
+    {% if not is_admin %}<p class="muted small">Only admins can change a person’s details.</p>{% elif not staff.is_owner %}<p class="muted small">Only the owner can change other admins.</p>{% endif %}
     <ul class="people-list">
         {% for person in people %}
-        {% set editable = is_admin and (person.role == 'agent' or staff.is_owner) %}
-        <li class="person{% if not person.active %} inactive{% endif %}">
-            <details class="{{ 'editable' if editable else 'static' }}">
-                <summary {% if not editable %}tabindex="-1"{% endif %}>
-                    <span class="person-name"><strong>{{ person.name }}</strong><span class="muted small">{{ person.username }}</span></span>
-                    <span class="person-tags">
-                        {% if person.is_owner %}<span class="tag">Owner</span>{% elif person.role == 'admin' %}<span class="tag">Admin</span>{% endif %}
-                        {% if not person.active %}<span class="tag muted-tag">Inactive</span>{% endif %}
-                        <span class="muted small person-teams">{% for team, role in person.teams.items() %}{{ queues[team] }}{% if role == 'lead' %} lead{% endif %}{% if not loop.last %}, {% endif %}{% else %}{{ 'All tickets' if person.role == 'admin' else 'No team' }}{% endfor %}</span>
-                        {% if editable %}<span class="edit-hint" aria-hidden="true">Edit</span>{% endif %}
-                    </span>
-                </summary>
-                {% if editable %}
+        {% set place = 'person-' ~ person.id %}
+        <li class="person{% if not person.active %} inactive{% endif %}" id="{{ place }}">
+            {% if person.id in editable %}
+            <details class="editable" {% if error_at == place %}open{% endif %}>
+                <summary>{{ person_summary(person, true) }}</summary>
                 <form class="fields" method="post" action="/staff/people/{{ person.id }}">
+                    {{ form_error(place) }}
                     <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
                     <div class="field-grid">
-                        <label>Display name<input name="display_name" maxlength="60" value="{{ person.name }}" required></label>
+                        <label>Display name<input name="display_name" maxlength="60" value="{{ person.name }}" required{{ invalid(place, 'display_name') }}></label>
                         {% if person.is_owner %}
                         <input type="hidden" name="role" value="admin"><input type="hidden" name="active" value="on">
                         <p class="muted small owner-note">The owner always stays an active admin.</p>
                         {% else %}
-                        <label>Role<select name="role">{% for role, label in roles.items() %}{% if role == 'agent' or staff.is_owner %}<option value="{{ role }}" {% if role == person.role %}selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select></label>
+                        <label>Role<select name="role"{{ invalid(place, 'role') }}>{% for role, label in roles.items() %}{% if role == 'agent' or staff.is_owner %}<option value="{{ role }}" {% if role == person.role %}selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select></label>
                         {% endif %}
                     </div>
-                    {{ team_selects(person) }}
+                    {{ team_selects(person.teams) }}
                     {% if not person.is_owner and person.id != staff.id %}<label class="checkbox"><input type="checkbox" name="active" {% if person.active %}checked{% endif %}>Active. Unchecking signs them out and unassigns their tickets.</label>{% elif person.id == staff.id and not person.is_owner %}<input type="hidden" name="active" value="on">{% endif %}
                     <div class="form-action">
                         <button class="button primary">Save {{ person.name }}</button>
                         {% if person.id != staff.id and person.active %}<button class="button secondary" formaction="/staff/people/{{ person.id }}/password" formnovalidate>Reset password</button>{% endif %}
                     </div>
                 </form>
-                {% endif %}
             </details>
+            {% else %}
+            <div class="person-row">{{ person_summary(person, false) }}</div>
+            {% endif %}
         </li>
         {% endfor %}
     </ul>
@@ -117,14 +132,16 @@
 {% if is_admin %}
 <section class="surface stacked" id="add-person" aria-labelledby="add-person-heading">
     <h2 id="add-person-heading">Add person</h2>
+    <p class="muted small">They get a temporary password, shown once on this page, and choose their own password when they first sign in.</p>
     <form class="fields" method="post" action="/staff/people">
+        {{ form_error('add') }}
         <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
         <div class="field-grid">
-            <label>Username<input name="username" maxlength="40" pattern="[a-z0-9][a-z0-9._\-]{2,39}" autocomplete="off" required><span class="hint">Lowercase letters, numbers, dots, dashes</span></label>
-            <label>Display name<input name="display_name" maxlength="60" required></label>
-            <label>Role<select name="role">{% for role, label in roles.items() %}{% if role == 'agent' or staff.is_owner %}<option value="{{ role }}">{{ label }}</option>{% endif %}{% endfor %}</select></label>
+            <label>Username<input name="username" maxlength="40" pattern="[a-z0-9][a-z0-9._\-]{2,39}" autocomplete="off" value="{{ draft.username|default('') }}" required{% if error_at == 'add' and error_field == 'username' %} aria-invalid="true" aria-describedby="add-error username-hint"{% else %} aria-describedby="username-hint"{% endif %}><span class="hint" id="username-hint">3 to 40 lowercase letters, numbers, dots, dashes, or underscores</span></label>
+            <label>Display name<input name="display_name" maxlength="60" value="{{ draft.display_name|default('') }}" required{{ invalid('add', 'display_name') }}></label>
+            <label>Role<select name="role"{{ invalid('add', 'role') }}>{% for role, label in roles.items() %}{% if role == 'agent' or staff.is_owner %}<option value="{{ role }}" {% if draft.role|default('') == role %}selected{% endif %}>{{ label }}</option>{% endif %}{% endfor %}</select></label>
         </div>
-        {{ team_selects(none) }}
+        {{ team_selects(draft.teams|default({})) }}
         <div><button class="button primary">Add person</button></div>
     </form>
 </section>

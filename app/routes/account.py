@@ -18,6 +18,17 @@ LOGGER = logging.getLogger("helpdesk")
 router = APIRouter()
 
 
+def password_field(message: str) -> str | None:
+    """The password field an account error is about, so the page can mark it."""
+    if message == "Your current password was incorrect.":
+        return "current"
+    if message == "The new passwords don't match.":
+        return "confirm"
+    if message.startswith(("Use a new password", "Choose a password different")):
+        return "new"
+    return None
+
+
 @router.get("/staff/sign-in")
 def signin_page(request: Request):
     if request.state.staff:
@@ -43,7 +54,8 @@ async def signin(request: Request):
     if not session:
         # The typed username is not logged: people sometimes type a password into that box.
         LOGGER.warning("sign-in failed client=%s", request.client.host if request.client else "-")
-        return page(request, "sign_in.html", status=422, challenge=challenge, error="The username or password was incorrect.")
+        return page(request, "sign_in.html", status=422, challenge=challenge, error="The username or password was incorrect.",
+                    username=username[:100])  # kept, so only the password needs typing again
     response = RedirectResponse("/staff/queues", 303)
     response.set_cookie(SESSION_COOKIE, session, httponly=True, secure=settings(request).secure_cookies, samesite="lax", max_age=SESSION_SECONDS)
     response.delete_cookie("helpdesk_signin")
@@ -79,5 +91,5 @@ async def change_password(request: Request):
     try:
         await run_in_threadpool(save)
     except Invalid as exc:
-        return page(request, "account.html", status=422, error=str(exc), min_password=MIN_PASSWORD)
+        return page(request, "account.html", status=422, error=str(exc), error_field=password_field(str(exc)), min_password=MIN_PASSWORD)
     return RedirectResponse("/staff/account?saved=1", 303)

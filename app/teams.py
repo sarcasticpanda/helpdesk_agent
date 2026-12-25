@@ -174,10 +174,11 @@ def unread_count(db, staff: dict) -> int:
 
 
 def notification_list(db, staff: dict, limit: int = 60) -> list[dict]:
-    """Recent notifications, hiding any about a ticket the person can no longer open."""
+    """Recent notifications, unread first, with the ticket's reference and subject. Any about a ticket the person can
+    no longer open are hidden."""
     visible, args = visible_condition(staff)
     return [dict(row) for row in db.execute(
-        f"SELECT n.id, n.body, n.created_at, n.read_at, t.reference FROM notifications n LEFT JOIN tickets t ON t.id = n.ticket_id "
+        f"SELECT n.id, n.body, n.created_at, n.read_at, t.reference, t.subject FROM notifications n LEFT JOIN tickets t ON t.id = n.ticket_id "
         f"WHERE n.user_id = ? AND (n.ticket_id IS NULL OR {visible}) ORDER BY n.read_at IS NOT NULL, n.id DESC LIMIT ?",
         (staff["id"], *args, limit),
     )]

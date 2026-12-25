@@ -13,6 +13,14 @@ from ..web import acting_staff, database, form_int, form_text, page, require_sta
 
 router = APIRouter()
 SAVED = {"person": "Person updated.", "team": "Team membership updated."}
+# Domain errors that are about one field, so the page can mark that field. Anything else shows for the whole form.
+FIELD_ERRORS = {
+    "Enter a display name of 1 to 60 characters.": "display_name",
+    "Use 3 to 40 lowercase letters, numbers, dots, dashes, or underscores for the username.": "username",
+    "That username is already taken.": "username",
+    "Choose a valid role.": "role",
+    "Choose a person.": "user_id",
+}
 
 
 def team_choices(form) -> dict[str, str]:
@@ -20,7 +28,8 @@ def team_choices(form) -> dict[str, str]:
     return {key[len("team_"):]: form_text(form, key) for key in form.keys() if key.startswith("team_")}
 
 
-def people_page(request: Request, *, error=None, saved=None, issued=None, unled=()):
+def people_page(request: Request, *, error=None, error_at=None, draft=None, saved=None, issued=None, unled=()):
+    """The directory. ``error_at`` names the form an error came from (``add``, ``person-3``, ``team-billing``)."""
     staff = require_staff(request)
     with database(request).connect() as db:
         people = directory(db)
@@ -28,11 +37,18 @@ def people_page(request: Request, *, error=None, saved=None, issued=None, unled=
     # Agents first: admins already see every ticket, so they rarely need a team.
     candidates = {team: sorted((person for person in people if person["active"] and team not in person["teams"]),
                                key=lambda person: (person["role"] == "admin", person["name"].lower())) for team in TEAMS}
-    manages = set(TEAMS) if staff["role"] == "admin" else {team for team, role in staff["teams"].items() if role == "lead"}
+    is_admin = staff["role"] == "admin"
+    manages = set(TEAMS) if is_admin else {team for team, role in staff["teams"].items() if role == "lead"}
+    # Admins edit agents, and only the owner also edits admins. Every other row is read-only.
+    editable = {person["id"] for person in people if is_admin and (person["role"] == "agent" or staff["is_owner"])}
+    places = {f"person-{person_id}" for person_id in editable} | {f"team-{team}" for team in manages} | ({"add"} if is_admin else set())
+    if error_at not in places:
+        error_at = None  # the error shows at the top of the page instead
     # Checked against the rosters, so a crafted link can't show a false warning.
     leaderless = [team for team in TEAMS if team in unled and all(member["role"] != "lead" for member in rosters[team])]
     return page(request, "people.html", status=422 if error else 200, people=people, rosters=rosters, roles=ROLES,
-                candidates=candidates, error=error, saved=saved, issued=issued, manages=manages, leaderless=leaderless)
+                candidates=candidates, error=error, error_at=error_at, error_field=FIELD_ERRORS.get(error) if error_at else None,
+                draft=draft or {}, saved=saved, issued=issued, manages=manages, editable=editable, leaderless=leaderless)
 
 
 def saved_redirect(saved: str, unled: list[str], anchor: str = "") -> RedirectResponse:
@@ -41,10 +57,11 @@ def saved_redirect(saved: str, unled: list[str], anchor: str = "") -> RedirectRe
     return RedirectResponse(f"/staff/people?saved={saved}{warning}{anchor}", 303)
 
 
-async def people_action(request: Request, action, *, max_fields: int = 16):
+async def people_action(request: Request, action, *, max_fields: int = 16, place: str | None = None, keep_input: bool = False):
     """Run one people action in a worker thread (password hashing is slow) inside a write transaction.
 
-    Returns (result, None) on success or (None, error page) for a fixable problem.
+    Returns (result, None) on success or (None, error page) for a fixable problem. The error shows in the form
+    named by ``place``; with ``keep_input`` the add-person form keeps what was typed.
     """
     staff, form = await staff_form(request, max_fields=max_fields)
 
@@ -55,7 +72,8 @@ async def people_action(request: Request, action, *, max_fields: int = 16):
     try:
         return await run_in_threadpool(run), None
     except Invalid as exc:
-        return None, people_page(request, error=str(exc))
+        typed = {key: form_text(form, key) for key in ("username", "display_name", "role")} | {"teams": team_choices(form)}
+        return None, people_page(request, error=str(exc), error_at=place, draft=typed if keep_input else None)
 
 
 @router.get("/staff/people")
@@ -70,7 +88,7 @@ async def add_person(request: Request):
         password = create_person(db, staff, username, form_text(form, "display_name"), form_text(form, "role"), team_choices(form))
         return {"username": username, "password": password, "new": True}
 
-    issued, failure = await people_action(request, action, max_fields=24)
+    issued, failure = await people_action(request, action, max_fields=24, place="add", keep_input=True)
     # Show the temporary password once. It is never stored in plain text or put in a URL.
     return failure or people_page(request, issued=issued)
 
@@ -81,7 +99,7 @@ async def edit_person(request: Request, user_id: int):
         return update_person(db, staff, user_id, form_text(form, "display_name"), form_text(form, "role"),
                              form_text(form, "active") == "on", team_choices(form))
 
-    unled, failure = await people_action(request, action, max_fields=24)
+    unled, failure = await people_action(request, action, max_fields=24, place=f"person-{user_id}")
     return failure or saved_redirect("person", unled)
 
 
@@ -92,7 +110,7 @@ async def issue_password(request: Request, user_id: int):
         username = db.execute("SELECT username FROM staff WHERE id = ?", (user_id,)).fetchone()[0]
         return {"username": username, "password": password, "new": False}
 
-    issued, failure = await people_action(request, action, max_fields=24)
+    issued, failure = await people_action(request, action, max_fields=24, place=f"person-{user_id}")
     return failure or people_page(request, issued=issued)
 
 
@@ -104,7 +122,7 @@ async def edit_membership(request: Request, team: str):
             raise Invalid("Choose a person.")
         return set_membership(db, staff, team, user_id, form_text(form, "role") or None)
 
-    unled, failure = await people_action(request, action)
+    unled, failure = await people_action(request, action, place=f"team-{team}")
     return failure or saved_redirect("team", unled, f"#team-{team}")
 
 

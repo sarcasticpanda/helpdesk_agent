@@ -580,3 +580,99 @@ kbd { display: inline-block; min-width: 1.5em; padding: .05rem .35rem; border: 1
     .masthead, .detail-tools, .composer, .status-strip { display: none; }
     body { background: #fff; }
 }
+
+/* Page polish additions ---------------------------------------------------- */
+/* Routing, people, notifications, import, account, sign-in, error and customer pages. */
+.notice[tabindex="-1"]:focus-visible { outline-offset: 2px; }
+h2[tabindex="-1"]:focus { outline: none; }
+.fields > .notice { margin: 0; }
+:is(.disclosure, .routing-side .compact, #add-person) > p + .fields { margin-top: .85rem; }
+[aria-invalid="true"] { border-color: var(--urgent-mark) !important; box-shadow: 0 0 0 1px var(--urgent-mark); }
+:is(.button, .tag, .language-picker a, summary):is(:lang(hi), :lang(bn)) { line-height: 1.45; }
+
+/* A panel that holds a form and opens in place, like "Add routing rule". */
+.disclosure > summary { display: flex; align-items: center; gap: .6rem; list-style: none; }
+.disclosure > summary::-webkit-details-marker { display: none; }
+.disclosure > summary::before { content: '›'; display: grid; place-items: center; flex: none; width: 1.6rem; height: 1.6rem; border-radius: var(--r-tag); background: var(--accent-wash); color: var(--accent); font-size: 1.2rem; line-height: 1; transition: transform 150ms ease; }
+.disclosure[open] > summary::before { transform: rotate(90deg); }
+.disclosure > summary h2 { margin: 0; }
+.disclosure > summary:hover h2 { color: var(--accent); }
+.disclosure > summary + p { margin-top: .65rem; }
+
+/* People: rows that can't be edited look like the editable ones, without a disclosure. */
+.person-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .9rem; padding-block: .65rem; }
+.section-heading + .muted.small { margin-top: .3rem; }
+.team-card .roster li { min-height: 2.5rem; }
+
+/* Notifications */
+.notification-count { margin-bottom: .55rem; }
+.notification-head { display: flex; align-items: flex-start; justify-content: space-between; gap: .3rem .75rem; }
+.notification-ticket { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .5rem; min-width: 0; color: var(--ink); text-decoration: none; font-weight: 650; }
+.notification-ticket .notification-subject { overflow-wrap: anywhere; }
+.notification-ticket:hover .notification-subject { text-decoration: underline; text-underline-offset: .18em; }
+.notification-head .tag { flex: none; }
+.notification-list li.unread p { font-weight: 400; }
+.notification-list li:not(.unread) .notification-ticket { font-weight: 600; }
+.notification-list li:not(.unread) > p { color: var(--ink-muted); }
+
+/* Import results */
+.import-results { margin-top: .75rem; }
+.import-results tbody th { width: 3.5rem; color: var(--ink-muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.import-results td { overflow-wrap: anywhere; vertical-align: top; }
+.import-results tbody tr:last-child > * { border-bottom: 0; }
+.import-note { margin-top: .75rem; }
+
+/* Account and sign-in */
+.account-teams li .tag { margin-inline-start: auto; }
+.account-note { margin-top: .6rem; }
+.sign-in-panel h1 { margin-bottom: .3rem; }
+.sign-in-lead { margin-bottom: 1.1rem; }
+.sign-in-foot { margin-top: 1.1rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+
+/* Error page */
+.error-panel { display: grid; gap: .7rem; max-width: 34rem; margin: clamp(.5rem, 5vw, 2.5rem) auto 0; }
+.error-panel .page-actions { margin-top: .35rem; }
+
+/* Intake: "What happens next" sits under the intro on wide screens and after the form on a phone. */
+.intake-layout { grid-template-areas: "intro form" "steps form"; row-gap: 1.75rem; }
+.intake-layout > .intake-intro { grid-area: intro; align-self: end; }
+.intake-layout > .intake-form { grid-area: form; }
+.intake-layout > .intake-steps { grid-area: steps; align-self: start; }
+.intake-intro > p.small { font-size: .9rem; }
+.intake-steps h2 { margin-bottom: .55rem; font-size: 1rem; }
+.next-steps { counter-reset: step; }
+.next-steps li { counter-increment: step; }
+.next-steps li::before { content: counter(step); }
+.form-foot { justify-items: start; }
+
+/* Customer thread: the customer's own messages sit to one side, the support team's replies to the other. */
+.ticket-number { margin-bottom: .3rem; }
+.ticket-number .reference { font-size: .85rem; }
+.receipt-text { display: grid; gap: .15rem; flex: 1 1 18rem; }
+.copy-status:empty { display: none; }
+.customer-thread .page-heading { align-items: flex-start; }
+.customer-thread .messages { gap: .8rem; }
+.customer-thread .message.customer { margin-inline-start: clamp(1.25rem, 10vw, 5rem); background: var(--surface-sunken); border-inline-start-width: 1px; border-inline-start-color: var(--line); border-inline-end: 4px solid var(--field-line); }
+.customer-thread .message.agent { margin-inline-end: clamp(1.25rem, 10vw, 5rem); }
+.customer-thread .message.agent .message-meta strong { color: var(--accent); }
+.customer-thread form.surface { margin-top: 1rem; }
+
+@media (max-width: 760px) {
+    .intake-layout { grid-template-areas: "intro" "form" "steps"; row-gap: 1.25rem; }
+    .intake-layout .next-steps { max-width: none; }
+}
+@media (max-width: 640px) {
+    .import-results thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .import-results, .import-results tbody { display: block; }
+    .import-results tr { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .75rem; padding-block: .6rem; border-bottom: 1px solid var(--line); }
+    .import-results tbody tr:last-child { border-bottom: 0; }
+    .import-results th, .import-results td { display: block; padding: 0; border: 0; }
+    .import-results tbody th { width: auto; }
+    .import-results tbody th::before { content: 'Row '; }
+    .import-results td[colspan] { flex-basis: 100%; }
+}
+@media (max-width: 530px) {
+    .language-picker { display: flex; width: 100%; }
+    .language-picker a { flex: 1 1 0; justify-content: center; min-height: 2.75rem; }
+    .error-panel .page-actions .button { width: 100%; }
+}

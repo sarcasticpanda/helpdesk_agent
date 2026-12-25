@@ -18,6 +18,12 @@ from ..web import database, form_text, may_post, page, settings
 
 LOGGER = logging.getLogger("helpdesk")
 router = APIRouter()
+# Customer form errors about one field, so the form can point that field to the error for screen readers.
+INTAKE_FIELDS = {
+    "Enter a valid email address.": "email",
+    "The subject must have 1 to 160 characters.": "subject",
+    "The message must have 1 to 6,000 characters.": "body",
+}
 
 
 @router.get("/health")
@@ -62,7 +68,7 @@ async def submit_ticket(request: Request):
         submission = validated_submission(**fields)
     except Invalid as exc:
         return page(request, "intake.html", status=422, fields=fields, chosen_language=language if language in COPY else "",
-                    **customer_context(language, str(exc)))
+                    error_field=INTAKE_FIELDS.get(str(exc)), **customer_context(language, str(exc)))
     receipt = await run_in_threadpool(create_ticket, database(request), request.app.state.classifier, submission)
     # No language picked: open the receipt in the language the ticket was written in.
     return RedirectResponse(customer_link(receipt.token, language if language in COPY else receipt.language), 303)
@@ -80,7 +86,7 @@ def customer_page(request: Request, token: str, language: str, *, error=None, bo
         ticket = customer_ticket_row(db, token)
         messages = thread(db, ticket["id"], public_only=True)
     return page(request, "customer.html", status=422 if error else 200, ticket=ticket, messages=messages, token=token,
-                action_id=secrets.token_urlsafe(18), body=body, **customer_context(language, error))
+                action_id=secrets.token_urlsafe(18), body=body, error_field=INTAKE_FIELDS.get(error), **customer_context(language, error))
 
 
 @router.get("/customer/{token}")
