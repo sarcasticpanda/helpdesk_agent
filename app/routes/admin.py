@@ -2,17 +2,17 @@
 
 import json
 import logging
-from datetime import date
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from starlette.concurrency import run_in_threadpool
 
 from ..audit import audit
 from ..customer_copy import customer_link
 from ..errors import Invalid
 from ..intake import ReusedMessageId, create_ticket, validated_submission
-from ..reports import summarize
+from ..reports import InvalidRange, csv_filename, duration_text, parse_range, range_text, scope_text, summarize, tickets_csv
 from ..routing import MATCH_FIELDS, delete_rule, load_policy, save_rule, select_route, set_threshold
 from ..teams import SHARE_RULE_FIELDS, delete_share_rule, save_share_rule, share_rules
 from ..text import clean_text
@@ -96,18 +96,42 @@ async def import_messages(request: Request):
 
 # Reports --------------------------------------------------------------------
 
+def report_dates(request: Request, staff: dict, start: str, end: str):
+    """The checked date range, or the reports page with the date error next to the filter."""
+    try:
+        return parse_range(start, end), None
+    except InvalidRange as exc:
+        # Put back what was typed, cut short. Browsers empty a date box with a bad value, so the message repeats it too.
+        error_page = page(request, "reports.html", status=422, result=None, start=start[:40], end=end[:40],
+                          date_error=str(exc), bad_fields=exc.fields, scope=scope_text(staff))
+        return (None, None), error_page
+
+
 @router.get("/staff/reports")
 def reports_page(request: Request, start: str = "", end: str = ""):
-    require_staff(request)
-    try:
-        start, end = (date.fromisoformat(value).isoformat() if value else None for value in (start, end))
-    except ValueError:
-        raise HTTPException(422, "Enter a valid date range.") from None
-    if start and end and start > end:
-        raise HTTPException(422, "The start date must come before the end date.")
+    staff = require_staff(request)
+    (start, end), error_page = report_dates(request, staff, start, end)
+    if error_page:
+        return error_page
     with database(request).connect() as db:
-        result = summarize(db, start, end)
-    return page(request, "reports.html", result=result, start=start, end=end)
+        result = summarize(db, start, end, staff=staff)
+    query = urlencode({key: value for key, value in (("start", start), ("end", end)) if value})
+    return page(request, "reports.html", result=result, start=start, end=end, scope=scope_text(staff),
+                range_text=range_text(start, end), csv_url="/staff/reports.csv" + (f"?{query}" if query else ""),
+                duration=duration_text)
+
+
+@router.get("/staff/reports.csv")
+def reports_csv(request: Request, start: str = "", end: str = ""):
+    staff = require_staff(request)
+    (start, end), error_page = report_dates(request, staff, start, end)
+    if error_page:
+        return error_page
+    with database(request).connect() as db:
+        text, rows = tickets_csv(db, start, end, staff=staff)
+    LOGGER.info("report exported user=%s rows=%s", staff["username"], rows)
+    return Response(text.encode("utf-8"), media_type="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="{csv_filename(start, end)}"'})
 
 
 # Routing and share rules -----------------------------------------------------

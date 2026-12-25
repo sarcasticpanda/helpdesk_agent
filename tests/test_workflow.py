@@ -75,8 +75,9 @@ def test_reroute_reply_note_and_report(workspace, monkeypatch):
     assert client.get(customer_url).text.count("Edited customer response.") == 1
     report = client.get("/staff/reports?start=&end=")
     assert report.status_code == 200 and "Dates are in UTC." in report.text
-    assert "0 correct · 1 reviewed of 1" in report.text
-    assert "1 answered · 0 unanswered" in report.text
+    # The ticket started in Triage, so moving it out is sorting, not a routing mistake.
+    assert "Of 1 that started in Triage" in report.text and "No reviews yet" in report.text
+    assert "From 1 first reply" in report.text and "1 of 1 on time" in report.text
 
 
 def test_generated_draft_keeps_what_the_agent_already_typed(workspace, monkeypatch):
