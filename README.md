@@ -1,6 +1,6 @@
 # Deskline multilingual helpdesk
 
-Deskline (package `cehpoint-helpdesk`) is a self-hosted helpdesk for English, Hindi, and Bangla, including Hinglish and Banglish. It accepts web and JSON tickets, routes them to team queues, and supports editable replies, internal notes, status changes, SLA tracking, routing reports, and cross-team sharing and approvals. This is the `1.0.0` release for the Cehpoint assessment.
+Deskline (package `cehpoint-helpdesk`) is a self-hosted helpdesk for English, Hindi, and Bangla, including Hinglish and Banglish. It accepts web and JSON tickets, routes them to team queues, and supports editable replies, internal notes, status changes, SLA tracking, routing reports, and cross-team sharing and approvals. This is the `1.1.0` release for the Cehpoint assessment. See the [changelog](CHANGELOG.md) for what changed since `1.0.0`.
 
 ## What we are building
 
@@ -98,10 +98,10 @@ A model that is down, busy, rejects its key, or writes an unusable reply hands o
 ## Use the helpdesk
 
 1. Open **Request support**, enter any valid email address, a subject and a message, and submit the ticket. Keep its private thread link for the customer view.
-2. Use **Staff sign-in** as `agent`, who works in every team, and open **Queues**. Enter the ticket number under **Find a ticket**. A reported hacked account or ransomware case should appear as Urgent in Security.
+2. Use **Staff sign-in** as `agent`, who works in every team, and open **Queues**. The cards at the top count tickets whose first reply is overdue or due within an hour, unassigned tickets, and customers who wrote again; select one to filter the list. Enter the ticket number under **Search**, which also searches message text. A reported hacked account or ransomware case should appear as Urgent in Security. **Take next ticket** assigns you the unassigned ticket in your teams whose first reply is due soonest.
 3. Open the ticket. Under **Ownership**, open **Transfer to another team**, pick the team in **Send to**, and fill in **Reason for the transfer**. Answer **Was the first route right?**: say yes when the first team was right and the case simply needs another team (a handoff), or no when the first route was a mistake (a routing correction, counted in Reports).
-4. Generate a draft, edit the reply, then send it. Open the private thread link to see the exact customer-visible reply. Use **Add internal note** for staff-only messages.
-5. Use **Reports** to check routing reviews and response times. Sign in as `admin` and open **Routing** to edit routing rules, share rules, or the Triage confidence threshold.
+4. Select **Show in English** under a Hindi or Bangla message to read it in English (only staff see this). Start the reply from a **Saved reply** in the customer's writing form (select **Insert**) or **Generate draft**, edit it, and select **Send reply**; the list next to it can also set the ticket to waiting or resolved in the same step. Open the private thread link to see the exact customer-visible reply. Choose **Internal note** above the message box for staff-only messages. What you type stays in the browser until it is sent.
+5. Use **Reports** to see tickets by team, writing form and category, first reply times against the targets, and routing reviews, and select **Download CSV** for a spreadsheet of the same tickets. Team members see only the tickets they can open. Sign in as `admin` to add or edit saved replies under **Replies**, and open **Routing** to edit routing rules, share rules, or the Triage confidence threshold.
 
 Use **Import** to upload or paste a batch of up to 100 UTF-8 messages. An identical retry of a previously imported `message_id` returns the same ticket number.
 
@@ -125,7 +125,7 @@ Each queue belongs to a team, and staff open only their teams' tickets. Use a se
 1. Submit a fresh ticket on the **Request support** form with any subject and the message `mera account hack ho gaya, please help`.
 2. Sign in as `security_lead`. The ticket is Urgent in the Security queue and in **Notifications**. Open it, choose **Security lead** under **Assign to**, and select **Assign**.
 3. Sign in as `account_agent` in the other window. The ticket appears under **Shared with my teams**, because the default share rule shares security incidents with the Account team. The Account team can read it and add internal notes.
-4. As `security_lead`, open the approval box under **Other teams** (it reads **Need another team to sign off before closing?**), choose Account, describe what to confirm, and select **Request approval**. The Resolved status is now disabled.
+4. As `security_lead`, open the approval box under **Other teams** (it reads **Another team must sign off first? Request approval**), choose Account, describe what to confirm, and select **Request approval**. The Resolved status is now disabled.
 5. As `account_agent`, open the ticket from **Needs my approval** and select **Approve**. Declining requires a note.
 6. As `security_lead`, select **Resolved** in the status buttons under the reply box.
 7. Sign in as `admin`, open **People**, and use **Add person** to create an account in a team. Its temporary password is shown once, and the person chooses a new one when they first sign in.
@@ -147,7 +147,8 @@ Use `docker compose down` to stop and uninstall the Compose containers while ret
 
 1. Category accuracy is lower on realistic text than on the synthetic samples: 76% on 150 fresh tickets written without seeing the training data, against 92% on the 600 samples. Banglish is the weakest form at 63%. Uncertain tickets go to Triage, and agent transfers show up in the routing accuracy report.
 2. With the default 4B local model, every draft needs reading and editing, and Banglish drafts are often blocked as unusable. A hosted model gives faster and better drafts (see **Hosted models and fallbacks**).
-3. No human Hindi or Bangla speaker reviewed the drafted replies for this release. Bilingual AI reviewer agents did, and their findings are in the language review below.
+3. No human Hindi or Bangla speaker reviewed the drafted replies, the 20 saved replies in Hindi, Hinglish, Bangla and Banglish, or the customer pages for this release. Bilingual AI reviewer agents did, and their findings are in the language review below.
+4. **Show in English** uses the same models as drafts, so it needs a local or hosted model. It translates the first 2,000 characters of a message and says so when a message is longer. Check names and numbers against the original.
 
 ## Design and evaluation
 

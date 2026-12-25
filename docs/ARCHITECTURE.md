@@ -9,14 +9,15 @@ Use one Python FastAPI application with server-rendered Jinja templates and a SQ
 | Submit ticket | Public | Enter a contact email, subject, and message. Receive a ticket number and a private thread link |
 | Customer thread | Holder of the ticket’s private link | Read customer-visible messages and add a follow-up |
 | Staff sign-in | Active agent or admin account | Start an authenticated session. A temporary password opens only the Account page until it is changed |
-| Queues | Agent or admin | Filter the person's team queues by status, or use the Assigned to me, Unassigned, Shared with my teams, and Needs my approval views. See ticket number, subject, language, urgency, status, assignee, and SLA state. Admins see every queue |
-| Ticket detail | Work access: admins and the owning team | Read thread and history, add internal notes, correct classifications, transfer, assign, share, request approvals, generate and edit a draft, send, and change status |
+| Queues | Agent or admin | Counts of overdue and due-soon first replies, unassigned tickets, and customers who wrote again, each a filter. Filter the person's team queues by status, writing form, urgency, category and deadline, search subjects and message text, sort by reply due time, newest or urgency, or use the Assigned to me, Unassigned, Customer replied, Shared with my teams, and Needs my approval views. **Take next ticket** assigns the unassigned ticket due soonest in the person's teams. Admins see every queue |
+| Ticket detail | Work access: admins and the owning team | Read thread and history, show a customer message in English, add internal notes, correct classifications, transfer, assign, share, request approvals, start a reply from a saved reply or a draft, send it and set the status in one step, and change status |
 | Ticket detail, shared | Collaborate access: teams the ticket is shared with or asked to approve | Read the whole ticket, add internal notes, and approve or decline their team's requests |
 | Notifications | Agent or admin | Read transfers, assignments, shares, approval requests and decisions, urgent arrivals, and customer follow-ups |
 | People and teams | Agent or admin | Read the directory and team rosters. Admins add and edit people and reset passwords. Leads add and remove members of their team |
 | Account | Agent or admin | See their teams and change their password |
 | JSON import | Agent or admin | Upload a JSON batch and get a ticket number and private link for each accepted row routed to one of the person's teams, with row errors for rejected rows |
-| Reports | Agent or admin | Filter by intake dates and view volumes, routing review coverage and accuracy, and first response times. Totals cover all teams |
+| Reports | Agent or admin | Filter by intake dates and view volumes, open and overdue tickets, first response times against the targets, routing accuracy, and a team table, and download the same tickets as CSV. Admins see all tickets; team members see the tickets they can open |
+| Saved replies | Agent or admin | Read the replies the person may use. Admins add, edit, and remove replies and can keep one for a single team |
 | Routing settings | Admin | Preview and save ordered routing rules and the Triage threshold, and edit share rules. New tickets use the saved rules |
 
 A person with no access to a ticket gets *not found*. [Teams, people, and cross-team work](TEAMS_AND_ACCESS.md) has the full permission matrix.
@@ -188,6 +189,8 @@ erDiagram
     TICKET ||--o{ TICKET_SHARE : shared_through
     TICKET ||--o{ APPROVAL : needs
     TICKET |o--o{ NOTIFICATION : about
+    STAFF |o--o{ SAVED_REPLY : writes
+    QUEUE |o--o{ SAVED_REPLY : kept_for
 ```
 
 Each queue and its team share one of six fixed keys defined in `app/labels.py`. `QUEUE` is a logical entity with no table of its own, and other tables store the key.
@@ -206,6 +209,7 @@ Each queue and its team share one of six fixed keys defined in `app/labels.py`. 
 | `share_rules` | Optional language, category, and urgency conditions, team to share with, enabled flag |
 | `approvals` | Ticket, asked team, requester, request text, status, decider, decision note, timestamps |
 | `notifications` | Recipient, optional ticket, body, created and read timestamps |
+| `saved_replies` | Title, body, writing form (language and script), optional category, optional team, author, created and updated timestamps. Migration 005 adds 25 starter replies |
 
 ## Intake contract and customer delivery
 
@@ -235,7 +239,8 @@ Migrations run in order at startup. Each one runs in its own write transaction a
 - Domain code raises `Invalid` for something the person can fix, `Forbidden` when they may see a record but not act on it, and `NotFound` when they may not know it exists. Routes catch only `Invalid` and show it on the form. Anything else is a bug, which is logged with its traceback and shown as a plain 500 page.
 - Malformed path ids return the 404 page. Malformed query values and oversized requests return HTML error pages, never raw JSON. Customer pages show errors in the customer's chosen language.
 - Every request logs one line with a request id, which is also returned in the `X-Request-ID` header, plus the method, path, status, duration, and staff username. Query strings and customer link tokens are never logged.
-- `/health` reports the database schema version, whether the classifier trained all three models, the configured draft model, and whether the sample dataset is present. It does not call the draft model, so a slow or missing model never makes the app look down.
+- `/health` reports the database schema version, whether the classifier trained all three models, the configured draft model, and whether the sample dataset is present. It answers `degraded` without a classifier and HTTP 503 `down` when the database can't be read. It does not call the draft model, so a slow or missing model never makes the app look down.
+- A crash inside a request still returns the request id and the security headers with the 500 page.
 
 ## Code layout
 
@@ -247,14 +252,16 @@ Route modules parse requests, check access, and render pages. Domain modules hol
 | `app/web.py` | Shared request helpers: page rendering with the unread count, staff and CSRF checks, reloading the acting person inside a transaction, safe form readers, and rate limits |
 | `app/routes/public.py` | Public form, customer thread, and health |
 | `app/routes/account.py` | Sign-in, sign-out, and the Account page |
-| `app/routes/tickets.py` | Queues and the ticket page: replies, drafts, settings and transfers, assignment, sharing, and approvals |
-| `app/routes/admin.py` | JSON import, reports, routing rules, and share rules |
+| `app/routes/tickets.py` | Queues, Take next ticket, and the ticket page: replies with a status, saved reply insertion, drafts, Show in English, settings and transfers, assignment, sharing, and approvals |
+| `app/routes/replies.py`, `app/replies.py` | The saved replies page, and reply rules: writing-form script checks, team-only replies, and ordering for a ticket |
+| `app/routes/admin.py` | JSON import, reports and the CSV export, routing rules, and share rules |
 | `app/routes/people.py` | People and teams, and notifications |
 | `app/teams.py` | Ticket access, assignment, transfer, sharing and share rules, approvals, notifications, and customer history |
 | `app/people.py` | Accounts, team membership, owner and admin safeguards, and password changes |
 | `app/auth.py` | Password hashing, sessions, seeded accounts, and rate limit counters |
 | `app/intake.py`, `app/classification.py`, `app/routing.py` | Ticket creation, predictions, routing decisions, and saved routing rules |
-| `app/tickets.py`, `app/sla.py`, `app/drafts.py`, `app/reports.py` | Conversations and ticket settings, SLA deadlines, model drafts, and report figures |
+| `app/tickets.py`, `app/sla.py`, `app/drafts.py`, `app/reports.py` | Conversations and ticket settings, SLA deadlines, model drafts and translations, and report figures and CSV rows |
+| `app/display.py`, `app/customer_copy.py` | Template helpers (local times, writing form names, language tags for customer text) and the English, Hindi, and Bangla customer page text |
 | `app/labels.py`, `app/audit.py`, `app/text.py` | The fixed queue, team, and label vocabulary, history entries, and input text cleaning |
 | `app/db.py`, `migrations/` | Connections, transactions, and numbered migrations tracked with SQLite `user_version` |
 | `app/errors.py` | `Invalid`, `NotFound`, and `Forbidden`, shown as a form error, a 404 page, and a 403 page |

@@ -69,3 +69,20 @@ Each writing form has two worked examples, on scenarios unlike any reviewed tick
 **Conclusion.** With this 4B local model, drafts are a starting point that an agent must read and edit, and the app never sends one without the agent. Bangla, and especially Banglish, needs a stronger model for reliable drafts. The same settings (`HELPDESK_MODEL_ENDPOINT`, `HELPDESK_MODEL`, `HELPDESK_MODEL_API_KEY`) accept any OpenAI-compatible hosted model, and the same review should be repeated with it.
 
 **Not done in this release.** No human Hindi or Bangla speaker reviewed the drafts. The app never sends a draft without the agent, so an agent who reads the customer's language checks every reply before it goes out.
+
+## 3. Saved replies, new customer text and translation (25 December, release 1.1.0)
+
+**Who reviewed.** Two more AI reviewer agents, each briefed as a native-level reviewer of Hindi, Hinglish, Bangla and Banglish support writing for customers in India and Bangladesh. As before, no human Hindi or Bangla speaker reviewed this work.
+
+**Saved replies.** The reviewer read the 20 Hindi, Hinglish, Bangla and Banglish replies in `migrations/005_saved_replies.sql` against the English ones. Meaning, safety advice (never share the OTP or password, hide the card number), the polite aap and apni forms, spelling and script were all correct. Eight changes were made:
+
+1. Four Hinglish replies said "...ke liye sorry", which reads like a chat between friends. They now say "...ke liye hum maafi chahte hain", like the Hindi.
+2. The crash reply asked "aapka phone kaun sa hai", which gets a brand name. Hindi and Hinglish now ask for the phone model, like Bangla and Banglish.
+3. The Bangla and Banglish crash replies gain the verb they were missing ("কোন ভার্সন চলছে", "kon version cholche").
+
+The reviewer kept "UTR" next to "transaction ID" in Bangla, Bengali digits in Bangla lists, and Latin digits in Hindi. A test now runs every saved reply through the same checks as model drafts (no loops, the right script, no Hindi words in Banglish or Bangla words in Hinglish). That test also found a bug: ordinary Hindi and Bangla drafts were rejected as repetitive because words were split at vowel signs. It is fixed.
+
+**New customer text.** The reviewer read the new "What happens next" steps and every other Hindi and Bangla string. Three changes were made: the first step now says the private link is on the next page (finding 5 above had removed the "you'll get a link" wording once already), and two Bangla error lines now say what the English says ("হয়তো নতুন লিংক পাঠানো হয়েছে", "ঠিক আছে কি না দেখে আবার চেষ্টা করুন").
+
+**Show in English.** The reviewer checked the translation prompt for a small local model. It now says that Latin letters can still be Hindi or Bangla, keeps IDs, amounts and names, writes Indic digits as 0 to 9, keeps taka as taka, follows the verb tense for kal and parso (which can mean yesterday or tomorrow), and keeps unclear words in [brackets] instead of guessing. Three worked examples come first, and the model runs at temperature 0. A translation that is still Hinglish or Banglish is refused. No live model was running when these changes were made, so the prompt is covered by tests with a simulated model only and should be checked on real messages with the model used in production.
+

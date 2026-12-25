@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.1.0 — workspace and polish release
+
+A redesign of every screen for agents working against reply deadlines, saved replies, English translation for agents, a new reports page with CSV export, and fixes from an audit of 1.0.0.
+
+New:
+
+- **Queues** show four counts at the top: first replies overdue, first replies due within an hour, unassigned tickets, and customers who wrote again. Each one filters the list. The list sorts by reply due time, newest or urgency, filters by writing form, urgency, category and deadline, and the search also reads message text. **Take next ticket** assigns you the unassigned ticket in your teams whose first reply is due soonest.
+- **Ticket page**: a fact bar with the labels, the model's confidence, the team, the owner and the reply clock; one message box for replies and internal notes; **Send reply** can also set the ticket to waiting or resolved in the same step (and nothing is sent if that status change is refused); typed text is kept in the browser until it is sent; Ctrl+Enter sends. Staff see who wrote each reply and note. Customers never see staff names.
+- **Saved replies**: 25 ready-made replies, five topics in each of the five writing forms (English, Hindi, Hinglish, Bangla, Banglish). The ticket page offers the ticket's own writing form and category first, and **Insert** adds the text below what the agent typed without sending anything. Admins add, edit and remove replies under **Replies**, can keep a reply for one team, and a reply in the wrong script for its writing form is refused. Migration 005 adds the table.
+- **Show in English** translates one Hindi, Hinglish, Bangla or Banglish customer message for the agent, using the same models as drafts. Nothing is stored or shown to the customer.
+- **Reports** show tickets received, open and overdue, first-response target met and median, routing accuracy without Triage, tickets by writing form and category, a writing form by category table, a team table, first response by urgency, and the latest routing corrections. **Download CSV** exports the same tickets with a guard against spreadsheet formulas. Team members see only tickets they can open.
+
+Changed:
+
+- New design for every staff and customer page, in light and dark: one stylesheet, one green accent, the same buttons, tags, notices, tables and disclosure markers everywhere, and layouts that work on a 390-pixel phone. The automated accessibility check (axe) finds no problems on any page.
+- Routing, people, notifications, import, account, sign-in and error pages show each error inside the form it belongs to, keep what was typed, and move focus to it. The add-rule form is folded away until needed, and a rule needs a destination.
+- The customer form explains what happens next, and the ticket page shows the ticket number, a status label for screen readers and the private link.
+- Customer text written in Hindi or Bangla is marked with its language, so screen readers and fonts treat it correctly.
+
+Fixed:
+
+- A ticket that describes no problem, such as "Please help", now leaves category and urgency undetermined instead of guessing Urgent.
+- Hindi and Bangla drafts were thrown away as "repeats itself", because words were split at every vowel sign. They now use the classifier's word splitter.
+- Logs no longer contain customer ticket links, and a failed sign-in no longer logs the typed username. A server error page keeps its request id and security headers.
+- `/health` reports when the database is down. The reply clock stops on tickets closed without a reply. Follow-ups on unassigned tickets notify the team. A replaced customer link survives a page refresh and opens in the ticket's language. Passwords of deactivated people can't be reset.
+- Wording from two more bilingual AI reviews: Hinglish saved replies apologise with "hum maafi chahte hain", the crash reply asks for the phone model, and two Bangla error lines say what the English says.
+
 ## 1.0.0 — assessment release
 
 First release for review. It contains everything in the development builds below:

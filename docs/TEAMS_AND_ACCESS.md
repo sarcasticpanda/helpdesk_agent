@@ -40,7 +40,7 @@ On a ticket, *lead* and *member* mean a lead or member of the team that owns it.
 | Ticket action | Admin | Lead | Member | Collaborator |
 | --- | :---: | :---: | :---: | :---: |
 | Read the ticket and add internal notes | ✓ | ✓ | ✓ | ✓ |
-| Reply, draft, change status or labels, replace the customer link | ✓ | ✓ | ✓ | |
+| Reply, draft, insert a saved reply, change status or labels, replace the customer link | ✓ | ✓ | ✓ | |
 | Transfer, share with a team, or request an approval | ✓ | ✓ | ✓ | |
 | Assign to any member of the owning team | ✓ | ✓ | Self only | |
 | Approve or decline | If outside the owning team | | | Asked team only |
@@ -56,6 +56,8 @@ Nobody can decide an approval they requested.
 | Add people, reset passwords, deactivate | ✓ | Agents only | | |
 | Add, change, or reset admins | ✓ | | | |
 | Edit routing rules, share rules, and the Triage threshold | ✓ | ✓ | | |
+| Add, edit, or remove saved replies | ✓ | ✓ | | |
+| Reports and CSV export | All tickets | All tickets | Tickets they can open | Tickets they can open |
 
 ## Cross-team work
 
@@ -116,9 +118,9 @@ stateDiagram-v2
 | An approval is requested | Members of the asked team who are allowed to decide it |
 | An approval is approved or declined | The requester and the assignee |
 | A team change leaves nobody able to decide a pending approval | The requester |
-| A customer follows up | The assignee |
+| A customer follows up | The assignee, or the owning team's members when nobody is assigned |
 
-The person who acted is never notified about their own action. Inactive people get none, and loading the sample tickets creates none. Notifications about a ticket the person can no longer open are hidden. The navigation shows the unread count.
+The person who acted is never notified about their own action. Inactive people get none, and loading the sample tickets creates none. Notifications about a ticket the person can no longer open are hidden. Opening a ticket marks its notifications read. The navigation shows the unread count.
 
 ## Team-scoped views
 
