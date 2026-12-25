@@ -17,8 +17,9 @@ from starlette.concurrency import run_in_threadpool
 from ..auth import digest
 from ..customer_copy import customer_link
 from ..drafts import DraftError, draft_with_fallbacks, translate_with_fallbacks
-from ..errors import Forbidden, Invalid
+from ..errors import Forbidden, Invalid, NotFound
 from ..labels import LABELS, LANGUAGES, QUEUES, STATUSES
+from ..replies import replies_for_ticket, reply_text
 from ..teams import (
     COLLABORATE, WORK, approvals, assign, awaiting_condition, can_assign_others, can_decide, customer_history,
     decide_approval, load_for_withdrawal, load_ticket, pending_approval_teams, request_approval, require_work, share_with_team,
@@ -196,7 +197,7 @@ async def take_next(request: Request):
 # Ticket page ----------------------------------------------------------------
 
 def ticket_page(request: Request, reference: str, *, error=None, composer="", composer_mode="public", then_status="",
-                thread_link=None, notice=None, translations=None):
+                thread_link=None, notice=None, translations=None, chosen_reply=None):
     staff = require_staff(request)
     with database(request).connect() as db:
         ticket, access = load_ticket(db, staff, reference, COLLABORATE)
@@ -213,12 +214,13 @@ def ticket_page(request: Request, reference: str, *, error=None, composer="", co
             assignee=staff_name(db, ticket["assignee_id"]) if ticket["assignee_id"] else None,
             roster=team_roster(db, ticket["queue"]),
             waiting_on=pending_approval_teams(db, ticket["id"]),
+            saved_replies=replies_for_ticket(db, staff, ticket) if access == WORK else [],
         )
     unavailable = {ticket["queue"], *(share["team"] for share in shares)}
     return page(
         request, "ticket.html", status=422 if error else 200, ticket=ticket, access=access, history=history,
         prediction=json.loads(ticket["prediction"]), action_id=secrets.token_urlsafe(18), error=error, composer=composer,
-        composer_mode=composer_mode, then_status=then_status, translations=translations or {}, thread_link=thread_link,
+        composer_mode=composer_mode, then_status=then_status, translations=translations or {}, thread_link=thread_link, chosen_reply=chosen_reply,
         notice=notice, translatable=ticket["language"] != "en", approvals=[{**check, "can_decide": can_decide(staff, check, ticket["queue"])} for check in checks],
         shares=shares, share_targets={key: name for key, name in QUEUES.items() if key not in unavailable},
         approval_targets={key: name for key, name in QUEUES.items() if key not in (ticket["queue"], "triage")},
@@ -322,7 +324,7 @@ async def draft_reply(request: Request, reference: str):
         ticket, _ = load_ticket(db, staff, reference, WORK)
         public = thread(db, ticket["id"], public_only=True)
     if ticket["language"] not in LANGUAGES:
-        return ticket_page(request, reference, error="Choose a reply language under Correct classification before generating a draft.", composer=composer)
+        return ticket_page(request, reference, error="Choose a reply language under Correct the labels before generating a draft.", composer=composer)
     config = settings(request)
     try:
         draft, used = await run_in_threadpool(
@@ -334,6 +336,27 @@ async def draft_reply(request: Request, reference: str):
     # Keep whatever the agent already typed and add the draft below it.
     return ticket_page(request, reference, composer=f"{composer}\n\n{draft}" if composer else draft,
                        notice=f"Draft written by {used.label}. Check and edit it before sending.")
+
+
+@router.post("/staff/tickets/{reference}/insert-reply")
+async def insert_saved_reply(request: Request, reference: str):
+    """Add a saved reply to the message box. Nothing is sent until the agent presses Send reply."""
+    staff, form = await staff_form(request)
+    composer = form_text(form, "body", multiline=True)
+    then_status = form_text(form, "then_status")
+    reply_id = form_int(form, "reply_id")
+    with database(request).connect() as db:
+        load_ticket(db, staff, reference, WORK)
+        try:
+            text = reply_text(db, staff, reply_id) if reply_id is not None else None
+        except NotFound:
+            text = None
+    if text is None:
+        return ticket_page(request, reference, error="That saved reply could not be found. Someone may have removed it. Choose another.",
+                           composer=composer, then_status=then_status)
+    # Keep whatever the agent already typed and add the saved reply below it, as drafts do.
+    return ticket_page(request, reference, composer=f"{composer}\n\n{text}" if composer else text, then_status=then_status,
+                       chosen_reply=reply_id, notice="Saved reply added. Check and edit it before sending.")
 
 
 @router.post("/staff/tickets/{reference}/settings")

@@ -73,7 +73,7 @@ Leads and admins assign a ticket to any active member of the owning team or retu
 - A pending approval addressed to the receiving team is withdrawn, because a team can't approve its own ticket.
 - A person who loses access by transferring is returned to their queues with a notice.
 
-**Was the first route right?** decides whether the transfer also counts as a routing correction. People who work the ticket can also fix a wrong route without moving it, under **Correct classification** and **Route review**. See [Architecture](ARCHITECTURE.md#routing-flow).
+**Was the first route right?** decides whether the transfer also counts as a routing correction. People who work the ticket can also fix a wrong route without moving it, under **Correct the labels**, in its **Route review** part. See [Architecture](ARCHITECTURE.md#routing-flow).
 
 ### Sharing and share rules
 

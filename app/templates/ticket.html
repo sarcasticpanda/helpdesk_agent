@@ -68,7 +68,11 @@
                 <div class="composer-tools reply-only">
                     <label>Saved reply
                         <select name="reply_id">
-                            {% for reply in saved_replies %}<option value="{{ reply.id }}">{{ reply.title }} ({{ reply.writing_form }}){% if reply.matches %}, matches this ticket{% endif %}</option>{% endfor %}
+                            {% for reply in saved_replies %}
+                            {% if loop.changed(reply.writing_form) %}{% if not loop.first %}</optgroup>{% endif %}<optgroup label="{{ reply.writing_form }}{{ ' (this ticket)' if reply.matches }}">{% endif %}
+                            <option value="{{ reply.id }}" {% if reply.id == chosen_reply %}selected{% endif %}>{{ reply.title }}</option>
+                            {% if loop.last %}</optgroup>{% endif %}
+                            {% endfor %}
                         </select>
                     </label>
                     <button class="button secondary small-button" formaction="/staff/tickets/{{ ticket.reference }}/insert-reply" formnovalidate>Insert</button>

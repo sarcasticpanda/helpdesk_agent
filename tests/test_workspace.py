@@ -151,3 +151,59 @@ def test_show_in_english_translates_one_customer_message_for_staff_only(desk, mo
     failed = agent.post(url + "/translate", data={"csrf": csrf, "message_id": message_id})
     assert failed.status_code == 422 and "The original message is unchanged." in failed.text
     assert agent.post(url + "/translate", data={"csrf": csrf, "message_id": 99999}).status_code == 422
+
+
+def saved_reply_id(database, title, language, script):
+    with database.connect() as db:
+        return db.execute("SELECT id FROM saved_replies WHERE title = ? AND language = ? AND script = ?", (title, language, script)).fetchone()[0]
+
+
+def test_saved_replies_in_the_tickets_writing_form_come_first_and_insert_without_sending(desk):
+    app, database, _ = desk
+    reference = make_ticket(database)
+    with database.connect(write=True) as db:
+        db.execute("UPDATE tickets SET language = 'hi', script = 'latin' WHERE reference = ?", (reference,))
+    agent, csrf = signed_in(app, "agent")
+    url = f"/staff/tickets/{reference}"
+    page = agent.get(url).text
+    picker = re.search(r'<select name="reply_id">(.*?)</select>', page, re.S).group(1)
+    groups = re.findall(r'<optgroup label="([^"]+)">', picker)
+    assert groups[0] == "Hinglish (this ticket)" and groups[1] == "Hindi" and len(groups) == 5
+    # Within the ticket's own form, its category (billing) comes first.
+    first = re.search(r'<optgroup label="Hinglish \(this ticket\)">\s*<option value="(\d+)"', page).group(1)
+    refund = saved_reply_id(database, "Double charge or refund check", "hi", "latin")
+    assert int(first) == refund
+    with database.connect() as db:
+        before = db.execute("SELECT count(*) FROM messages").fetchone()[0]
+    inserted = agent.post(url + "/insert-reply", data={"csrf": csrf, "body": "Namaste,", "reply_id": str(refund), "then_status": "waiting"})
+    assert inserted.status_code == 200 and "Saved reply added. Check and edit it before sending." in inserted.text
+    assert "Namaste,\n\nAapke paise do baar kat gaye" in inserted.text  # typed text kept, reply added below it
+    assert f'<option value="{refund}" selected>' in inserted.text
+    assert re.search(r'<option value="waiting"\s+selected', inserted.text)
+    with database.connect() as db:
+        assert db.execute("SELECT count(*) FROM messages").fetchone()[0] == before  # nothing was sent
+
+
+def test_another_teams_saved_reply_cannot_be_inserted_and_typed_text_is_kept(desk):
+    from app.replies import save_reply
+    app, database, _ = desk
+    reference = make_ticket(database, category="account", subject="Cannot sign in")
+    with database.connect(write=True) as db:
+        secret = save_reply(db, staff(database, "admin"), None, {
+            "title": "Security team only", "body": "Internal security wording.", "language": "en", "script": "latin",
+            "category": "", "team": "security"})
+    agent, csrf = signed_in(app, "account_agent")  # Account only, not Security
+    url = f"/staff/tickets/{reference}"
+    assert "Security team only" not in agent.get(url).text
+    refused = agent.post(url + "/insert-reply", data={"csrf": csrf, "body": "Keep me", "reply_id": str(secret)})
+    assert refused.status_code == 422 and "That saved reply could not be found." in refused.text
+    assert "Internal security wording." not in refused.text and ">Keep me</textarea>" in refused.text
+    assert agent.post(url + "/insert-reply", data={"csrf": csrf, "body": "", "reply_id": "nine"}).status_code == 422
+    # People who only collaborate on a shared ticket write internal notes, so they get no saved replies.
+    lead, csrf = signed_in(app, "security_lead")
+    with database.connect(write=True) as db:
+        from app import teams
+        teams.share_with_team(db, staff(database, "account_agent"), row(database, reference), "security", "Please look")
+    shared = lead.get(url).text
+    assert shared.count('name="reply_id"') == 0 and "Add an internal note" in shared
+    assert lead.post(url + "/insert-reply", data={"csrf": csrf, "body": "", "reply_id": str(secret)}).status_code == 403
