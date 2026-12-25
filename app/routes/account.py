@@ -1,6 +1,7 @@
 """Staff sign-in, sign-out, and the personal account page."""
 
 import hmac
+import logging
 import secrets
 
 from fastapi import APIRouter, HTTPException, Request
@@ -13,6 +14,7 @@ from ..people import MAX_PASSWORD, MIN_PASSWORD, change_own_password
 from ..web import acting_staff, database, form_raw, form_text, may_post, page, require_staff, settings, staff_form
 
 
+LOGGER = logging.getLogger("helpdesk")
 router = APIRouter()
 
 
@@ -39,6 +41,8 @@ async def signin(request: Request):
     # Password hashing is deliberately slow, so keep it off the event loop.
     session = await run_in_threadpool(sign_in, database(request), username, password) if valid_size else None
     if not session:
+        # The typed username is not logged: people sometimes type a password into that box.
+        LOGGER.warning("sign-in failed client=%s", request.client.host if request.client else "-")
         return page(request, "sign_in.html", status=422, challenge=challenge, error="The username or password was incorrect.")
     response = RedirectResponse("/staff/queues", 303)
     response.set_cookie(SESSION_COOKIE, session, httponly=True, secure=settings(request).secure_cookies, samesite="lax", max_age=SESSION_SECONDS)

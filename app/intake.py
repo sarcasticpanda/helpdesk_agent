@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 import secrets
 from dataclasses import asdict, dataclass
@@ -13,6 +14,7 @@ from .sla import first_response_due, utc_now
 from .teams import on_ticket_created
 
 
+LOGGER = logging.getLogger("helpdesk")
 EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+")
 
 
@@ -30,6 +32,7 @@ class Receipt:
     reference: str
     token: str | None
     queue: str
+    language: str | None = None
 
 
 class ReusedMessageId(Invalid):
@@ -85,4 +88,7 @@ def create_ticket(database: Database, classifier: Classifier, submission: Submis
         )
         audit(db, cursor.lastrowid, None, "Received", decision.reason)
         on_ticket_created(db, cursor.lastrowid, reference, decision.queue, asdict(labels), alert=submission.source != "sample")
-    return Receipt(reference, token, decision.queue)
+    if submission.source != "sample":
+        LOGGER.info("ticket created reference=%s source=%s queue=%s language=%s urgency=%s", reference, submission.source,
+                    decision.queue, labels.language or "-", labels.urgency or "-")
+    return Receipt(reference, token, decision.queue, labels.language)

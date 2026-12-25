@@ -6,6 +6,8 @@ person can fix, ``Forbidden`` when they may see but not act, and ``NotFound``
 when they may not know a record exists.
 """
 
+import logging
+
 from .audit import audit
 from .errors import Forbidden, Invalid, NotFound
 from .labels import APPROVAL_STATUSES, LABELS, QUEUES
@@ -13,6 +15,7 @@ from .sla import utc_now
 from .text import clean_text
 
 
+LOGGER = logging.getLogger("helpdesk")
 SHARE_RULE_FIELDS = ("language", "category", "urgency")
 WORK, COLLABORATE = "work", "collaborate"
 MAX_NOTE = 400
@@ -301,6 +304,7 @@ def transfer(db, staff: dict, ticket, new_queue: str, reason: str) -> None:
         unassign_where(db, staff["id"], f"The previous assignee is not in the {team_name(new_queue)}.", "id = ?", (ticket["id"],))
     notify(db, team_member_ids(db, new_queue), ticket["id"],
            f"{staff['name']} transferred {ticket['reference']} to {QUEUES[new_queue]}: {reason}", actor_id=staff["id"])
+    LOGGER.info("ticket transferred reference=%s from=%s to=%s user=%s", ticket["reference"], previous, new_queue, staff["username"])
 
 
 # Sharing --------------------------------------------------------------------

@@ -91,6 +91,11 @@ ERROR_KEYS = {
 }
 
 
+def customer_link(token: str, language: str | None) -> str:
+    """The private thread link, opened in the language the ticket was written in (English when unsure)."""
+    return f"/customer/{token}?lang={language if language in COPY else 'en'}"
+
+
 def customer_context(language: str | None, error: str | None = None) -> dict:
     language = language if language in COPY else "en"
     copy = COPY[language]

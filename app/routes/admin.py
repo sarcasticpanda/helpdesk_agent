@@ -1,6 +1,7 @@
 """JSON import, reports, routing rules, and share rules."""
 
 import json
+import logging
 from datetime import date
 
 from fastapi import APIRouter, HTTPException, Request
@@ -8,6 +9,7 @@ from fastapi.responses import RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from ..audit import audit
+from ..customer_copy import customer_link
 from ..errors import Invalid
 from ..intake import ReusedMessageId, create_ticket, validated_submission
 from ..reports import summarize
@@ -17,6 +19,7 @@ from ..text import clean_text
 from ..web import MAX_UPLOAD_BYTES, acting_staff, database, form_int, form_text, page, require_staff, staff_form
 
 
+LOGGER = logging.getLogger("helpdesk")
 router = APIRouter()
 MAX_IMPORT_ROWS = 100
 
@@ -28,7 +31,7 @@ def parse_batch(raw: bytes) -> list:
         raise Invalid("Upload a JSON batch smaller than 1.5 MB.")
     try:
         payload = json.loads(raw.decode("utf-8-sig"))
-    except (UnicodeError, json.JSONDecodeError, RecursionError):  # RecursionError: nested too deeply to parse
+    except (UnicodeError, ValueError, RecursionError):  # ValueError covers bad JSON and integers too long to read
         raise Invalid("Enter or upload valid UTF-8 JSON.") from None
     messages = payload.get("messages") if isinstance(payload, dict) else None
     if not isinstance(messages, list) or not 1 <= len(messages) <= MAX_IMPORT_ROWS:
@@ -69,7 +72,7 @@ async def import_messages(request: Request):
             if not isinstance(row, dict):
                 raise Invalid("The row must be an object.")
             submission = validated_submission(clean_text(row.get("from")), clean_text(row.get("subject")),
-                                              clean_text(row.get("body"), multiline=True), "json", row.get("message_id"))
+                                              clean_text(row.get("body"), multiline=True), "json", clean_text(row.get("message_id")) or None)
             receipt = await run_in_threadpool(create_ticket, database(request), request.app.state.classifier, submission)
         except ReusedMessageId as exc:
             # Someone who can't open that ticket gets the plain repeat answer, so they can't test what it holds.
@@ -82,8 +85,12 @@ async def import_messages(request: Request):
         repeat = receipt.token is None
         results.append({
             "row": number, "repeat": repeat, "reference": receipt.reference if shown else None,
-            "queue": receipt.queue if shown or not repeat else None, "token": receipt.token if shown else None,
+            "queue": receipt.queue if shown or not repeat else None,
+            "link": customer_link(receipt.token, receipt.language) if shown and receipt.token else None,
         })
+    LOGGER.info("import finished user=%s rows=%s created=%s repeats=%s errors=%s", staff["username"], len(results),
+                sum(1 for row in results if row.get("link")), sum(1 for row in results if row.get("repeat")),
+                sum(1 for row in results if row.get("error")))
     return page(request, "import.html", pasted=paste, results=results)
 
 

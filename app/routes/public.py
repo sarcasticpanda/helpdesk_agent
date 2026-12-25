@@ -1,30 +1,40 @@
 """Public intake, the customer's private thread, and health."""
 
+import logging
 import secrets
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 from ..auth import digest
-from ..customer_copy import COPY, customer_context
+from ..customer_copy import COPY, customer_context, customer_link
 from ..errors import Invalid, NotFound
 from ..intake import create_ticket, validated_submission
 from ..teams import notify
-from ..tickets import append_message, thread
+from ..tickets import append_message, follow_up_recipients, thread
 from ..web import database, form_text, may_post, page, settings
 
 
+LOGGER = logging.getLogger("helpdesk")
 router = APIRouter()
 
 
 @router.get("/health")
 def health(request: Request):
-    with database(request).connect() as db:
-        db.execute("SELECT 1 FROM tickets LIMIT 1").fetchone()
+    """503 when the database can't be read, so Docker marks the app unhealthy. Without a trained
+    classifier the app still takes tickets (they all wait in Triage), so that is "degraded", not down."""
+    try:
+        with database(request).connect() as db:
+            db.execute("SELECT 1 FROM tickets LIMIT 1").fetchone()
+        schema = database(request).schema_version()
+    except Exception:
+        LOGGER.exception("health check could not read the database")
+        return JSONResponse({"status": "down", "database": "unavailable"}, status_code=503)
     config = settings(request)
+    ready = getattr(getattr(request.app.state, "classifier", None), "ready", False)
     return {
-        "status": "ok", "schema_version": database(request).schema_version(), "classifier_ready": getattr(getattr(request.app.state, "classifier", None), "ready", False),
+        "status": "ok" if ready else "degraded", "schema_version": schema, "classifier_ready": ready,
         "draft_model": config.drafts_model or None, "dataset_present": config.samples.is_file(),
     }
 
@@ -54,11 +64,8 @@ async def submit_ticket(request: Request):
         return page(request, "intake.html", status=422, fields=fields, chosen_language=language if language in COPY else "",
                     **customer_context(language, str(exc)))
     receipt = await run_in_threadpool(create_ticket, database(request), request.app.state.classifier, submission)
-    if language not in COPY:  # No language picked: open the receipt in the language the ticket was written in.
-        with database(request).connect() as db:
-            language = db.execute("SELECT language FROM tickets WHERE reference = ?", (receipt.reference,)).fetchone()["language"]
-    language = customer_context(language)["customer_language"]
-    return RedirectResponse(f"/customer/{receipt.token}?lang={language}", 303)
+    # No language picked: open the receipt in the language the ticket was written in.
+    return RedirectResponse(customer_link(receipt.token, language if language in COPY else receipt.language), 303)
 
 
 def customer_ticket_row(db, token: str):
@@ -91,7 +98,7 @@ async def customer_message(request: Request, token: str):
         with database(request).connect(write=True) as db:
             ticket = customer_ticket_row(db, token)
             if append_message(db, ticket["id"], user_id=None, body=body, internal=False, action_id=form_text(form, "action_id")):
-                notify(db, [ticket["assignee_id"]], ticket["id"], f"The customer replied on {ticket['reference']}.")
+                notify(db, follow_up_recipients(db, ticket), ticket["id"], f"The customer replied on {ticket['reference']}.")
     except Invalid as exc:
         return customer_page(request, token, language, error=str(exc), body=body)
     return RedirectResponse(f"/customer/{token}?lang={language}", 303)

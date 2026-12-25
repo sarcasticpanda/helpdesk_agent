@@ -6,10 +6,14 @@ which the route shows as a form error.
 """
 
 import json
+import logging
 import secrets
 
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
+
+from ..auth import digest
+from ..customer_copy import customer_link
 from starlette.concurrency import run_in_threadpool
 
 from ..drafts import DraftError, draft_with_fallbacks
@@ -24,7 +28,9 @@ from ..tickets import SettingsChange, append_message, renew_access_link, setting
 from ..web import acting_staff, database, form_int, form_text, may_post, page, require_staff, settings, staff_form
 
 
+LOGGER = logging.getLogger("helpdesk")
 router = APIRouter()
+LINK_COOKIE = "helpdesk_new_link"
 VIEWS = {"mine": "Assigned to me", "unassigned": "Unassigned", "shared": "Shared with my teams", "approvals": "Needs my approval"}
 PAGE_SIZE = 30
 
@@ -99,7 +105,7 @@ def queues_page(request: Request, queue: str = "", status: str = "", search: str
 
 # Ticket page ----------------------------------------------------------------
 
-def ticket_page(request: Request, reference: str, *, error=None, composer="", thread_link=None, notice=None):
+def ticket_page(request: Request, reference: str, *, error=None, composer="", composer_mode="public", thread_link=None, notice=None):
     staff = require_staff(request)
     with database(request).connect() as db:
         ticket, access = load_ticket(db, staff, reference, COLLABORATE)
@@ -121,7 +127,7 @@ def ticket_page(request: Request, reference: str, *, error=None, composer="", th
     return page(
         request, "ticket.html", status=422 if error else 200, ticket=ticket, access=access, history=history,
         prediction=json.loads(ticket["prediction"]), action_id=secrets.token_urlsafe(18), error=error, composer=composer,
-        thread_link=thread_link, notice=notice, approvals=[{**check, "can_decide": can_decide(staff, check, ticket["queue"])} for check in checks],
+        composer_mode=composer_mode, thread_link=thread_link, notice=notice, approvals=[{**check, "can_decide": can_decide(staff, check, ticket["queue"])} for check in checks],
         shares=shares, share_targets={key: name for key, name in QUEUES.items() if key not in unavailable},
         approval_targets={key: name for key, name in QUEUES.items() if key not in (ticket["queue"], "triage")},
         customer_tickets=customer_tickets, hidden_tickets=hidden_tickets,
@@ -133,7 +139,16 @@ def ticket_page(request: Request, reference: str, *, error=None, composer="", th
 def staff_ticket(request: Request, reference: str, done: str = ""):
     notices = {"assigned": "Assignment saved.", "shared": "Ticket shared.", "approval": "Approval request sent.", "decided": "Decision saved.",
                "saved": "Ticket updated.", "replied": "Reply sent to the customer.", "noted": "Internal note added."}
-    return ticket_page(request, reference, notice=notices.get(done))
+    if done != "link":
+        return ticket_page(request, reference, notice=notices.get(done))
+    # The new link travels in a short-lived cookie, so a refresh shows it again instead of replacing it a second time.
+    token = request.cookies.get(LINK_COOKIE, "")
+    with database(request).connect() as db:
+        current = db.execute("SELECT access_hash, language FROM tickets WHERE reference = ?", (reference,)).fetchone()
+    fresh = bool(token) and current is not None and current["access_hash"] == digest(token)
+    # It stays readable for five minutes in this browser only, then the page stops showing it.
+    return ticket_page(request, reference, thread_link=customer_link(token, current["language"]) if fresh else None,
+                       notice=None if fresh else "The new customer link is no longer shown. Replace it again if you still need to send it.")
 
 
 def back_to(reference: str, done: str = "") -> RedirectResponse:
@@ -143,15 +158,19 @@ def back_to(reference: str, done: str = "") -> RedirectResponse:
 @router.post("/staff/tickets/{reference}/reply")
 async def staff_reply(request: Request, reference: str):
     staff, form = await staff_form(request)
-    internal = form_text(form, "visibility") == "internal"
+    visibility = form_text(form, "visibility") or "public"
+    internal = visibility == "internal"
     body = form_text(form, "body", multiline=True)
     try:
+        if visibility not in ("public", "internal"):
+            raise Invalid("Choose Reply to customer or Internal note.")
         with database(request).connect(write=True) as db:
             staff = acting_staff(db, staff)
             ticket, _ = load_ticket(db, staff, reference, COLLABORATE if internal else WORK)
             append_message(db, ticket["id"], user_id=staff["id"], body=body, internal=internal, action_id=form_text(form, "action_id"))
     except Invalid as exc:
-        return ticket_page(request, reference, error=str(exc), composer="" if internal else body)
+        # Keep what was typed, in the same mode, so a failed send never loses the text.
+        return ticket_page(request, reference, error=str(exc), composer=body, composer_mode="internal" if internal else "public")
     return back_to(reference, "noted" if internal else "replied")
 
 
@@ -172,6 +191,7 @@ async def draft_reply(request: Request, reference: str):
         )
     except DraftError as exc:
         return ticket_page(request, reference, error=str(exc), composer=composer)
+    LOGGER.info("draft written reference=%s model=%s", reference, used.label)
     # Keep whatever the agent already typed and add the draft below it.
     return ticket_page(request, reference, composer=f"{composer}\n\n{draft}" if composer else draft,
                        notice=f"Draft written by {used.label}. Check and edit it before sending.")
@@ -206,7 +226,10 @@ async def renew_link(request: Request, reference: str):
         staff = acting_staff(db, staff)
         ticket, _ = load_ticket(db, staff, reference, WORK)
         token = renew_access_link(db, staff, ticket)
-    return ticket_page(request, reference, thread_link=f"/customer/{token}")
+    response = back_to(reference, "link")
+    response.set_cookie(LINK_COOKIE, token, max_age=300, path=f"/staff/tickets/{reference}", httponly=True,
+                        secure=settings(request).secure_cookies, samesite="strict")
+    return response
 
 
 # Team actions ---------------------------------------------------------------

@@ -13,7 +13,7 @@ from .auth import digest
 from .errors import Invalid
 from .labels import LABELS, QUEUES, STATUSES
 from .sla import first_response_due, utc_now
-from .teams import pending_approval_teams, team_name, transfer, warn_orphaned_approvals
+from .teams import pending_approval_teams, team_member_ids, team_name, transfer, warn_orphaned_approvals
 from .text import clean_text
 
 MAX_MESSAGE = 6000
@@ -60,8 +60,18 @@ def append_message(db, ticket_id: int, *, user_id: int | None, body: str, intern
             (timestamp, ticket_id),
         )
     else:
-        db.execute("UPDATE tickets SET status = 'in_progress' WHERE id = ? AND status IN ('waiting', 'resolved')", (ticket_id,))
+        previous = db.execute("SELECT status FROM tickets WHERE id = ?", (ticket_id,)).fetchone()[0]
+        if previous in ("waiting", "resolved"):
+            db.execute("UPDATE tickets SET status = 'in_progress' WHERE id = ?", (ticket_id,))
+            audit(db, ticket_id, None, "Reopened by customer", f"{STATUSES[previous]} → {STATUSES['in_progress']}. The customer sent a new message.")
     return True
+
+
+def follow_up_recipients(db, ticket) -> set[int]:
+    """Who hears about a customer follow-up: the assignee, or the owning team when nobody holds the ticket."""
+    if ticket["assignee_id"]:
+        return {ticket["assignee_id"]}
+    return team_member_ids(db, ticket["queue"])
 
 
 def updated_deadline(ticket, urgency: str | None) -> str:

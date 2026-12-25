@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import RedirectResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
@@ -15,6 +15,7 @@ from .auth import SESSION_COOKIE, bootstrap_staff, csrf_token, current_user
 from .classification import Classifier
 from .customer_copy import customer_context
 from .db import Database
+from .display import TEMPLATE_HELPERS, utc_text
 from .errors import Forbidden, NotFound
 from .intake import create_ticket, validated_submission
 from .labels import APPROVAL_STATUSES, LABELS, QUEUES, STATUSES, TEAM_ROLES
@@ -27,6 +28,26 @@ from .web import MAX_UPLOAD_BYTES, page
 LOGGER = logging.getLogger("helpdesk")
 PASSWORD_PATHS = {"/staff/account", "/staff/sign-out"}
 UNAUTHENTICATED_PATHS = ("/static/", "/health")
+SERVER_ERROR = "Something went wrong on our side. Try again in a moment."
+# Framework messages a person could see, in the helpdesk's own words.
+PLAIN_ERRORS = {
+    "Not Found": "That page could not be found.",
+    "Method Not Allowed": "That page could not be found.",
+    "Bad Request": "Check the form and try again.",
+}
+
+
+def safe_path(path: str) -> str:
+    """The request path for logs. A customer link is a secret, so it is never written out."""
+    return "/customer/…" if path.startswith("/customer/") else path
+
+
+def plain_error(detail) -> str:
+    """Show framework errors, such as a form with too many fields, in plain words."""
+    text = str(detail)
+    if text.startswith(("Too many fields", "Too many files", "Part exceeded")):
+        return "This form sent more than expected. Reload the page and try again."
+    return PLAIN_ERRORS.get(text, text)
 
 
 def configure_logging() -> None:
@@ -56,7 +77,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     templates = Jinja2Templates(directory=ROOT / "app" / "templates")
     templates.env.globals.update(
         queues=QUEUES, statuses=STATUSES, labels=LABELS, team_roles=TEAM_ROLES, approval_statuses=APPROVAL_STATUSES,
-        sla_text=sla_text, sla_state=sla_state, timestamp=lambda value: value[:16].replace("T", " ") + " UTC",
+        sla_text=sla_text, sla_state=sla_state, timestamp=utc_text, **TEMPLATE_HELPERS,
     )
 
     @asynccontextmanager
@@ -85,6 +106,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return page(request, "error.html", status=status, error=context["customer_error"], **context)
         return page(request, "error.html", status=status, error=message)
 
+    def server_error_page(request: Request):
+        """The 500 page, or plain text if the page itself can't be built, for example when the database is down."""
+        try:
+            return error_page(request, 500, SERVER_ERROR)
+        except Exception:
+            LOGGER.exception("error page failed path=%s", safe_path(request.url.path))
+            return PlainTextResponse(SERVER_ERROR, status_code=500)
+
     @app.middleware("http")
     async def page_context(request: Request, call_next):
         started = time.perf_counter()
@@ -102,7 +131,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 # Someone else knows a temporary password, so it only opens the password form.
                 response = RedirectResponse("/staff/account", 303)
             else:
-                response = await call_next(request)
+                try:
+                    response = await call_next(request)
+                except Exception:
+                    # Caught here, not only in the exception handler, so the 500 keeps its request id and security headers.
+                    LOGGER.exception("unhandled error id=%s path=%s", request_id, safe_path(request.url.path))
+                    response = server_error_page(request)
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -113,8 +147,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if not request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-store"
             # Log paths only: query strings can hold search text, and customer links are secrets.
-            path = "/customer/…" if request.url.path.startswith("/customer/") else request.url.path
-            LOGGER.info("request id=%s method=%s path=%s status=%s ms=%.0f user=%s", request_id, request.method, path,
+            LOGGER.info("request id=%s method=%s path=%s status=%s ms=%.0f user=%s", request_id, request.method, safe_path(request.url.path),
                         response.status_code, (time.perf_counter() - started) * 1000, (request.state.staff or {}).get("username", "-"))
         return response
 
@@ -123,8 +156,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if exc.status_code == 401:
             return RedirectResponse("/staff/sign-in", 303)
         if exc.status_code == 429:
-            LOGGER.warning("rate limited path=%s", request.url.path)
-        return error_page(request, exc.status_code, exc.detail)
+            LOGGER.warning("rate limited path=%s", safe_path(request.url.path))
+        return error_page(request, exc.status_code, plain_error(exc.detail))
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):
@@ -142,8 +175,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(Exception)
     async def server_error(request: Request, exc: Exception):
-        LOGGER.exception("unhandled error path=%s", request.url.path)
-        return error_page(request, 500, "Something went wrong on our side. Try again in a moment.")
+        LOGGER.exception("unhandled error path=%s", safe_path(request.url.path))
+        return server_error_page(request)
 
     @app.get("/favicon.ico", include_in_schema=False)
     def favicon():

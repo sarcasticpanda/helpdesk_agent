@@ -104,7 +104,7 @@
                     {% if not person.is_owner and person.id != staff.id %}<label class="checkbox"><input type="checkbox" name="active" {% if person.active %}checked{% endif %}>Active. Unchecking signs them out and unassigns their tickets.</label>{% elif person.id == staff.id and not person.is_owner %}<input type="hidden" name="active" value="on">{% endif %}
                     <div class="form-action">
                         <button class="button primary">Save {{ person.name }}</button>
-                        {% if person.id != staff.id %}<button class="button secondary" formaction="/staff/people/{{ person.id }}/password" formnovalidate>Reset password</button>{% endif %}
+                        {% if person.id != staff.id and person.active %}<button class="button secondary" formaction="/staff/people/{{ person.id }}/password" formnovalidate>Reset password</button>{% endif %}
                     </div>
                 </form>
                 {% endif %}

@@ -13,10 +13,12 @@ def first_response_due(created_at: str, urgency: str | None) -> str:
     return (opened + timedelta(minutes=TARGETS.get(urgency, TARGETS["normal"]))).isoformat()
 
 
-def sla_text(due_at: str, first_reply_at: str | None, now: datetime | None = None) -> str:
+def sla_text(due_at: str, first_reply_at: str | None, now: datetime | None = None, *, status: str | None = None) -> str:
     due = datetime.fromisoformat(due_at)
     if first_reply_at:
         return "Replied on time" if datetime.fromisoformat(first_reply_at) <= due else "Replied late"
+    if status == "resolved":  # Closed without a public reply, for example spam or a duplicate: the clock stops.
+        return "Closed without a reply"
     remaining = (due - (now or utc_now())).total_seconds()
     if remaining == 0:
         return "Due now"
@@ -26,11 +28,13 @@ def sla_text(due_at: str, first_reply_at: str | None, now: datetime | None = Non
     return f"{text} overdue" if remaining < 0 else f"{text} left"
 
 
-def sla_state(created_at: str, due_at: str, first_reply_at: str | None, now: datetime | None = None) -> str:
-    """One of met, late, overdue, at_risk, or on_track, for colour-coding the first-response target."""
+def sla_state(created_at: str, due_at: str, first_reply_at: str | None, now: datetime | None = None, *, status: str | None = None) -> str:
+    """One of met, late, closed, overdue, at_risk, or on_track, for colour-coding the first-response target."""
     due = datetime.fromisoformat(due_at)
     if first_reply_at:
         return "met" if datetime.fromisoformat(first_reply_at) <= due else "late"
+    if status == "resolved":
+        return "closed"
     current = now or utc_now()
     if current >= due:
         return "overdue"

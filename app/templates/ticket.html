@@ -3,7 +3,7 @@
 {% block content %}
 {% set staff = request.state.staff %}
 {% set can_work = access == 'work' %}
-{% set sla = sla_state(ticket.created_at, ticket.due_at, ticket.first_reply_at) %}
+{% set sla = sla_state(ticket.created_at, ticket.due_at, ticket.first_reply_at, status=ticket.status) %}
 {% set resolve_blocked = waiting_on and ticket.status != 'resolved' %}
 {% set waiting_names %}{% for team in waiting_on %}{{ queues[team] }}{% if not loop.last %} and {% endif %}{% endfor %}{% endset %}
 {% macro keep(fields) %}{% for field in fields %}<input type="hidden" name="{{ field }}" value="{{ ticket[field] or '' }}">{% endfor %}{% endmacro %}
@@ -63,7 +63,7 @@
     <aside class="detail-tools" aria-label="Ticket controls">
         <section class="surface compact sla-card sla-{{ sla }}" aria-labelledby="sla-heading">
             <h2 id="sla-heading">First response</h2>
-            <p class="sla">{{ sla_text(ticket.due_at, ticket.first_reply_at) }}{% if sla == 'at_risk' %} <span class="sla-flag">Due soon</span>{% endif %}</p>
+            <p class="sla">{{ sla_text(ticket.due_at, ticket.first_reply_at, status=ticket.status) }}{% if sla == 'at_risk' %} <span class="sla-flag">Due soon</span>{% endif %}</p>
             <p class="muted small">Due {{ timestamp(ticket.due_at) }}</p>
         </section>
 

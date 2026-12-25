@@ -141,6 +141,8 @@ def reset_password(db, actor: dict, user_id: int) -> str:
     _require_owner_for(actor, target["role"])
     if target["id"] == actor["id"]:
         raise Invalid("Change your own password from Account.")
+    if not target["active"]:
+        raise Invalid("Reactivate this person before resetting their password.")
     password = _temporary_password()
     db.execute("UPDATE staff SET password_hash = ?, must_change_password = 1 WHERE id = ?", (hashed_password(password), user_id))
     end_sessions(db, user_id)

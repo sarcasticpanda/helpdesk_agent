@@ -9,7 +9,7 @@ INVISIBLE = frozenset("​‎‏‪‫‬‭‮⁠⁦⁧⁨⁩﻿")
 
 
 def clean_text(value, *, multiline: bool = False) -> str:
-    """Return trimmed text without control characters such as NUL or invisible bidi characters.
+    """Return trimmed text without control characters such as NUL, invisible bidi characters, or lone surrogates.
 
     Multiline text keeps newlines and tabs. Single-line text collapses all
     whitespace to single spaces. Non-string values (for example an uploaded
@@ -18,5 +18,5 @@ def clean_text(value, *, multiline: bool = False) -> str:
     if not isinstance(value, str):
         return ""
     kept = "\n\t" if multiline else ""
-    text = "".join(ch for ch in value if ch in kept or (ch not in INVISIBLE and unicodedata.category(ch) != "Cc"))
+    text = "".join(ch for ch in value if ch in kept or (ch not in INVISIBLE and unicodedata.category(ch) not in ("Cc", "Cs")))
     return text.strip() if multiline else " ".join(text.split())

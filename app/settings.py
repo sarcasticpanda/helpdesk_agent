@@ -74,8 +74,9 @@ def fallback_models_from_env(limit: int = 3) -> tuple[DraftModel, ...]:
         prefix = f"HELPDESK_FALLBACK_{number}_"
         endpoint, model = os.getenv(prefix + "ENDPOINT", "").strip(), os.getenv(prefix + "MODEL", "").strip()
         if endpoint and model:
+            # Compose passes unset variables as empty strings, so an empty value means the default too.
             models.append(DraftModel(endpoint, model, os.getenv(prefix + "API_KEY") or None,
-                                     os.getenv(prefix + "PROVIDER", "auto"), float(os.getenv(prefix + "TIMEOUT", "45"))))
+                                     os.getenv(prefix + "PROVIDER") or "auto", float(os.getenv(prefix + "TIMEOUT") or "45")))
     return tuple(models)
 
 
