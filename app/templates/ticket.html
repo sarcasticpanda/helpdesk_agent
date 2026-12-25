@@ -7,26 +7,94 @@
 {% set resolve_blocked = waiting_on and ticket.status != 'resolved' %}
 {% set waiting_names %}{% for team in waiting_on %}{{ queues[team] }}{% if not loop.last %} and {% endif %}{% endfor %}{% endset %}
 {% macro keep(fields) %}{% for field in fields %}<input type="hidden" name="{{ field }}" value="{{ ticket[field] or '' }}">{% endfor %}{% endmacro %}
+{% macro confidence(field) -%}
+{%- if prediction[field] == ticket[field] %}<span class="confidence">Model {{ '%.0f'|format(prediction[field + '_confidence'] * 100) }}% sure</span>
+{%- else %}<span class="confidence">Set by staff</span>{% endif -%}
+{%- endmacro %}
 <a class="back-link" href="/staff/queues{{ '?queue=' ~ ticket.queue if can_work else '?view=shared' }}">Back to {{ queues[ticket.queue] if can_work else 'shared tickets' }}</a>
-<div class="page-heading"><div><p class="reference">{{ ticket.reference }}</p><h1 dir="auto">{{ ticket.subject }}</h1><p class="muted">{{ ticket.email }} · {{ timestamp(ticket.created_at) }}</p></div><div class="headline-tags"><span class="tag {{ ticket.urgency or '' }}">{{ labels.urgency.get(ticket.urgency, 'Uncertain') }}</span><span class="tag">{{ statuses[ticket.status] }}</span></div></div>
+<header class="ticket-header">
+    <div class="ticket-title-row">
+        <h1{{ text_attrs(ticket.subject) }}>{{ ticket.subject }}</h1>
+        <div class="headline-tags">
+            <span class="tag {{ ticket.urgency or 'plain' }}">{{ labels.urgency.get(ticket.urgency, 'Urgency uncertain') }}</span>
+            <span class="tag {{ 'resolved' if ticket.status == 'resolved' else 'plain' }}">{{ statuses[ticket.status] }}</span>
+        </div>
+    </div>
+    <p class="ticket-meta"><span class="reference">{{ ticket.reference }}</span><span>{{ ticket.email }}</span><span>Received {{ when(ticket.created_at) }}</span></p>
+</header>
 {% include '_error.html' %}
-{% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
-{% if thread_link %}<p class="notice" role="status">New private link created. <a href="{{ thread_link }}">Open and copy the customer link</a>.</p>{% endif %}
+{% if notice %}<p class="notice" role="status" tabindex="-1" autofocus>{{ notice }}</p>{% endif %}
+{% if thread_link %}<p class="notice" role="status" tabindex="-1" autofocus>New private link created. <a href="{{ thread_link }}">Open the customer’s page</a> and copy its address to send to the customer. The old link no longer works.</p>{% endif %}
 {% if not can_work %}<p class="notice shared-notice" role="note">This ticket belongs to the {{ queues[ticket.queue] }} team and is shared with you. You can read it, add internal notes, and decide approvals for your team.</p>{% endif %}
+
+<dl class="fact-bar" aria-label="Ticket facts">
+    <div><dt>Written in</dt><dd>{{ writing_form(ticket.language, ticket.script) }}{{ confidence('language') }}</dd></div>
+    <div><dt>Category</dt><dd>{{ labels.category.get(ticket.category, 'Uncertain') }}{{ confidence('category') }}</dd></div>
+    <div><dt>Urgency</dt><dd>{{ labels.urgency.get(ticket.urgency, 'Uncertain') }}{{ confidence('urgency') }}</dd></div>
+    <div><dt>Team</dt><dd>{{ queues[ticket.queue] }}{% if ticket.queue != ticket.initial_queue %}<span class="confidence">First sent to {{ queues[ticket.initial_queue] }}</span>{% endif %}</dd></div>
+    <div><dt>Assignee</dt><dd>{{ assignee or 'Unassigned' }}</dd></div>
+    <div class="fact-sla sla-{{ sla }}"><dt>First reply</dt><dd>{{ sla_text(ticket.due_at, ticket.first_reply_at, status=ticket.status) }}{% if sla == 'at_risk' %}<span class="visually-hidden">, due soon</span>{% endif %}<span class="confidence">{{ 'Was due' if ticket.first_reply_at or ticket.status == 'resolved' else 'Due' }} {{ when(ticket.due_at) }}</span></dd></div>
+</dl>
+
 <div class="detail-grid">
     <div class="detail-thread">
-        <h2>Conversation</h2>
-        {% include '_messages.html' %}
-        {% if can_work %}
-        <form class="surface fields" method="post" action="/staff/tickets/{{ ticket.reference }}/reply">
-            <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
-            <input type="hidden" name="action_id" value="{{ action_id }}">
-            <label>Customer reply<textarea name="body" rows="6" maxlength="6000" dir="auto">{{ composer }}</textarea></label>
-            <div class="form-action"><button class="button primary">Send reply</button><button class="button secondary" formaction="/staff/tickets/{{ ticket.reference }}/draft">Generate draft</button></div>
-        </form>
+        <section aria-labelledby="conversation-heading">
+            <h2 id="conversation-heading" class="section-title">Conversation</h2>
+            {% include '_messages.html' %}
+        </section>
 
+        <section class="surface" aria-labelledby="composer-heading">
+            <form class="composer {{ 'note-mode' if not can_work }}" method="post" action="/staff/tickets/{{ ticket.reference }}/reply" data-composer>
+                <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                <input type="hidden" name="action_id" value="{{ action_id }}">
+                <div class="composer-head">
+                    <h2 id="composer-heading">{{ 'Respond' if can_work else 'Add an internal note' }}</h2>
+                    {% if can_work %}
+                    <fieldset class="segmented mode-switch">
+                        <legend class="visually-hidden">Message type</legend>
+                        <label><input type="radio" name="visibility" value="public" {% if composer_mode != 'internal' %}checked{% endif %}>Reply to customer</label>
+                        <label><input type="radio" name="visibility" value="internal" {% if composer_mode == 'internal' %}checked{% endif %}>Internal note</label>
+                    </fieldset>
+                    {% else %}
+                    <input type="hidden" name="visibility" value="internal">
+                    {% endif %}
+                </div>
+                <p class="hint reply-only" id="composer-hint-reply">The customer sees this on their private ticket page{% if ticket.language in ('hi', 'bn') %}. Write in {{ writing_form(ticket.language, ticket.script) }} if you can{% endif %}.</p>
+                <p class="hint note-only" id="composer-hint-note">Only staff can see internal notes.</p>
+                <label class="visually-hidden" for="composer-body">Message</label>
+                <textarea id="composer-body" name="body" rows="7" maxlength="6000" required dir="auto" aria-describedby="composer-hint-reply composer-hint-note"
+                          data-draft-key="deskline-draft:{{ staff.id }}:{{ ticket.reference }}"{% if notice and (notice.startswith('Reply sent') or notice == 'Internal note added.') %} data-draft-sent{% endif %}>{{ composer }}</textarea>
+                {% if can_work and saved_replies %}
+                <div class="composer-tools reply-only">
+                    <label>Saved reply
+                        <select name="reply_id">
+                            {% for reply in saved_replies %}<option value="{{ reply.id }}">{{ reply.title }} ({{ reply.writing_form }}){% if reply.matches %}, matches this ticket{% endif %}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <button class="button secondary small-button" formaction="/staff/tickets/{{ ticket.reference }}/insert-reply" formnovalidate>Insert</button>
+                </div>
+                {% endif %}
+                <div class="composer-actions">
+                    <button class="button primary" data-send><span class="reply-only">Send reply</span><span class="note-only">Save note</span></button>
+                    {% if can_work %}
+                    <label class="reply-only then-status"><span>and then</span>
+                        <select name="then_status">
+                            <option value="">keep the status</option>
+                            <option value="waiting" {% if then_status == 'waiting' %}selected{% endif %}>wait for the customer</option>
+                            <option value="resolved" {% if then_status == 'resolved' %}selected{% endif %} {% if resolve_blocked %}disabled{% endif %}>resolve the ticket</option>
+                        </select>
+                    </label>
+                    <span class="spacer"></span>
+                    <button class="button secondary reply-only" formaction="/staff/tickets/{{ ticket.reference }}/draft" formnovalidate>Generate draft</button>
+                    {% endif %}
+                </div>
+                <p class="hint kbd-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> sends. What you type is kept in this browser until it is sent.</p>
+            </form>
+        </section>
+
+        {% if can_work %}
         <form class="surface status-strip" method="post" action="/staff/tickets/{{ ticket.reference }}/settings">
-                <input type="hidden" name="version" value="{{ version }}">
+            <input type="hidden" name="version" value="{{ version }}">
             <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
             {{ keep(('queue', 'language', 'script', 'category', 'urgency')) }}
             <input type="hidden" name="review_queue" value=""><input type="hidden" name="reason" value="">
@@ -47,26 +115,14 @@
             {% if resolve_blocked %}<p class="small waiting" id="resolve-note">Resolving is paused until the {{ waiting_names }} team{{ 's' if waiting_on|length > 1 }} decide{{ 's' if waiting_on|length == 1 }} on {{ 'the pending approval' if waiting_on|length == 1 else 'their pending approvals' }}.</p>{% endif %}
         </form>
         {% endif %}
-        <details class="surface details-panel" {% if not can_work %}open{% endif %}>
-            <summary>Add internal note</summary>
-            <form class="fields" method="post" action="/staff/tickets/{{ ticket.reference }}/reply">
-                <input type="hidden" name="csrf" value="{{ request.state.csrf }}"><input type="hidden" name="action_id" value="{{ action_id }}-note"><input type="hidden" name="visibility" value="internal">
-                <label>Staff-only note<textarea name="body" rows="3" maxlength="6000" required></textarea></label>
-                <div><button class="button secondary">Save note</button></div>
-            </form>
-        </details>
-        <details class="surface details-panel history-panel" open>
-            <summary>Ticket history</summary>
-            <ul class="history">{% for entry in history %}<li><strong>{{ entry.event }}</strong><p dir="auto">{{ entry.detail }}</p><span class="muted small">{{ entry.username or 'System' }} · {{ timestamp(entry.created_at) }}</span></li>{% endfor %}</ul>
+
+        <details class="surface details-panel history-panel">
+            <summary>Ticket history <span class="hint">{{ history|length }} event{{ 's' if history|length != 1 }}</span></summary>
+            <ul class="history">{% for entry in history %}<li><strong>{{ entry.event }}</strong><p{{ text_attrs(entry.detail) }}>{{ entry.detail }}</p><span class="muted small">{{ entry.username or 'System' }}, {{ when(entry.created_at) }}</span></li>{% endfor %}</ul>
         </details>
     </div>
-    <aside class="detail-tools" aria-label="Ticket controls">
-        <section class="surface compact sla-card sla-{{ sla }}" aria-labelledby="sla-heading">
-            <h2 id="sla-heading">First response</h2>
-            <p class="sla">{{ sla_text(ticket.due_at, ticket.first_reply_at, status=ticket.status) }}{% if sla == 'at_risk' %} <span class="sla-flag">Due soon</span>{% endif %}</p>
-            <p class="muted small">Due {{ timestamp(ticket.due_at) }}</p>
-        </section>
 
+    <aside class="detail-tools" aria-label="Ticket controls">
         <section class="surface compact" aria-labelledby="owner-heading">
             <h2 id="owner-heading">Ownership</h2>
             <dl class="routing-values">
@@ -89,19 +145,24 @@
             <details class="nested" {% if ticket.queue == 'triage' %}open{% endif %}>
                 <summary>Transfer to another team</summary>
                 <form class="fields" method="post" action="/staff/tickets/{{ ticket.reference }}/settings">
-                <input type="hidden" name="version" value="{{ version }}">
+                    <input type="hidden" name="version" value="{{ version }}">
                     <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
                     {{ keep(('status', 'language', 'script', 'category', 'urgency')) }}
                     <label>Send to<select name="queue" required><option value="">Choose a team</option>{% for key, name in queues.items() if key != ticket.queue %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></label>
+                    {% if ticket.queue == ticket.initial_queue == 'triage' %}
+                    <input type="hidden" name="review_queue" value="">
+                    <p class="hint">The routing report counts the team you choose as where this ticket belonged.</p>
+                    {% else %}
                     <label>Was the first route right?
-                        <select name="review_queue" required>
+                        <select name="review_queue" required aria-describedby="review-hint">
                             <option value="">Choose an answer</option>
-                            <option value="handoff" {% if ticket.queue != ticket.initial_queue %}selected{% endif %}>Yes, {{ queues[ticket.initial_queue] }} was right. This is a handoff</option>
-                            <option value="receiving" {% if ticket.queue == ticket.initial_queue == 'triage' %}selected{% endif %}>No, it belonged with the receiving team</option>
+                            <option value="handoff">Yes, {{ queues[ticket.initial_queue] }} was right. This is a handoff</option>
+                            <option value="receiving">No, it belonged with the team I am sending it to</option>
                             <optgroup label="No, it should first have gone to">{% for key, name in queues.items() if key != ticket.initial_queue %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</optgroup>
                         </select>
-                        <span class="hint">It first went to {{ queues[ticket.initial_queue] }}. A “No” answer is recorded as a routing correction. A handoff doesn’t change the routing accuracy report.</span>
+                        <span class="hint" id="review-hint">It first went to {{ queues[ticket.initial_queue] }}. A “No” answer is recorded as a routing correction. A handoff doesn’t change the routing report.</span>
                     </label>
+                    {% endif %}
                     <label>Reason for the transfer<textarea name="reason" rows="2" maxlength="400" required></textarea></label>
                     <p class="muted small">The receiving team is notified. {% if ticket.queue == 'triage' %}Triage stops seeing the ticket once it moves.{% else %}The {{ queues[ticket.queue] }} team keeps read access.{% endif %}{% if ticket.assignee_id %} If {{ assignee }} isn’t in that team, the ticket becomes unassigned.{% endif %}</p>
                     <button class="button primary">Transfer ticket</button>
@@ -120,14 +181,14 @@
                 {% for item in ordered %}
                 <li class="{{ 'needs-decision' if item.can_decide }}">
                     <div class="item-heading"><strong>{{ queues[item.team] }} team</strong><span class="tag status-{{ item.status }}">{{ approval_statuses[item.status] }}</span></div>
-                    <p dir="auto">{{ item.request }}</p>
-                    <span class="muted small">Asked by {{ item.requester }} · {{ timestamp(item.created_at) }}</span>
-                    {% if item.decider and item.status != 'pending' %}<p class="small decision">{{ approval_statuses[item.status] }} by {{ item.decider }}{% if item.decision_note %}: <span dir="auto">{{ item.decision_note }}</span>{% endif %}</p>{% endif %}
+                    <p id="approval-request-{{ item.id }}"{{ text_attrs(item.request) }}>{{ item.request }}</p>
+                    <span class="muted small">Asked by {{ item.requester }}, {{ when(item.created_at) }}</span>
+                    {% if item.decider and item.status != 'pending' %}<p class="small decision">{{ approval_statuses[item.status] }} by {{ item.decider }}{% if item.decision_note %}: <span{{ text_attrs(item.decision_note) }}>{{ item.decision_note }}</span>{% endif %}</p>{% endif %}
                     {% if item.can_decide %}
                     <form class="fields decision-form" method="post" action="/staff/tickets/{{ ticket.reference }}/approvals/{{ item.id }}">
                         <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
-                        <label>Note<input name="note" maxlength="400"><span class="hint">Required when declining</span></label>
-                        <div class="form-action"><button class="button primary" name="decision" value="approved">Approve</button><button class="button danger-text" name="decision" value="declined">Decline</button></div>
+                        <label>Note<input name="note" maxlength="400" aria-describedby="note-hint-{{ item.id }}"><span class="hint" id="note-hint-{{ item.id }}">Required when declining</span></label>
+                        <div class="form-action"><button class="button primary" name="decision" value="approved" aria-describedby="approval-request-{{ item.id }}">Approve</button><button class="button danger-text" name="decision" value="declined" aria-describedby="approval-request-{{ item.id }}">Decline</button></div>
                     </form>
                     {% elif item.status == 'pending' and (item.requested_by == staff.id or staff.role == 'admin') %}
                     <form method="post" action="/staff/tickets/{{ ticket.reference }}/approvals/{{ item.id }}" class="inline-action"><input type="hidden" name="csrf" value="{{ request.state.csrf }}"><button class="button danger-text" name="decision" value="withdraw">Withdraw request</button></form>
@@ -139,29 +200,29 @@
 
             {% if shares %}
             <h3 class="panel-subhead">Shared with</h3>
-            <ul class="history share-list">{% for share in shares %}<li><strong>{{ queues[share.team] }} team</strong><p dir="auto">{{ share.reason if share.added_by else 'Matched an automatic share rule' }}</p><span class="muted small">{{ share.added_by ~ ' · ' if share.added_by }}{{ timestamp(share.created_at) }}</span></li>{% endfor %}</ul>
+            <ul class="history share-list">{% for share in shares %}<li><strong>{{ queues[share.team] }} team</strong><p{{ text_attrs(share.reason) }}>{{ share.reason if share.added_by else 'Matched an automatic share rule' }}</p><span class="muted small">{{ share.added_by ~ ', ' if share.added_by }}{{ when(share.created_at) }}</span></li>{% endfor %}</ul>
             {% else %}<p class="muted small">Only the {{ queues[ticket.queue] }} team can see this ticket.</p>{% endif %}
 
             {% if can_work %}
             <details class="nested quiet-toggle">
-                <summary>{% if approvals %}Ask another team to approve{% else %}<span class="toggle-question">Need another team to sign off before closing?</span> Request approval{% endif %}</summary>
+                <summary><span class="toggle-question">Another team must sign off first?</span> Request approval</summary>
                 <p class="muted small">Only for cases where another team must confirm something first, for example Account confirming the customer’s identity before Security restores access. You can’t resolve the ticket until they decide.</p>
                 <form class="fields" method="post" action="/staff/tickets/{{ ticket.reference }}/approvals">
                     <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
                     <label>Team to ask<select name="team">{% for key, name in approval_targets.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></label>
-                    <label>What should they confirm?<textarea name="request" rows="2" maxlength="400" required placeholder="For example: the customer’s identity was re-verified."></textarea></label>
+                    <label>What should they confirm?<textarea name="request" rows="2" maxlength="400" required aria-describedby="approval-example"></textarea><span class="hint" id="approval-example">For example: the customer’s identity was checked again.</span></label>
                     <button class="button secondary">Request approval</button>
                 </form>
             </details>
             {% if share_targets %}
             <details class="nested quiet-toggle">
-                <summary><span class="toggle-question">Another team needs to see this?</span> Share the ticket</summary>
+                <summary><span class="toggle-question">Another team needs to see this?</span> Share with a team</summary>
                 <p class="muted small">They’re notified and can read the whole ticket, including internal notes, and add notes of their own. Only the {{ queues[ticket.queue] }} team can reply or change it.</p>
                 <form class="fields" method="post" action="/staff/tickets/{{ ticket.reference }}/share">
                     <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
                     <label>Team to share with<select name="team">{% for key, name in share_targets.items() %}<option value="{{ key }}">{{ name }}</option>{% endfor %}</select></label>
                     <label>Why do they need to know?<input name="reason" maxlength="400" required></label>
-                    <button class="button secondary">Share ticket</button>
+                    <button class="button secondary">Share with a team</button>
                 </form>
             </details>
             {% endif %}
@@ -170,8 +231,8 @@
 
         {% if can_work %}
         <details class="surface details-panel" {% if ticket.language not in labels.language %}open{% endif %}>
-            <summary>Correct classification</summary>
-            <p class="muted small">Fix the labels if the model got them wrong. Drafts are written in the language and script set here.{% if not ticket.first_reply_at %} Changing urgency moves the first-response deadline.{% endif %}</p>
+            <summary>Correct the labels</summary>
+            <p class="muted small">Fix the language, script, category or urgency if the model got them wrong. Drafts are written in the language and script set here.{% if not ticket.first_reply_at %} Changing urgency moves the first reply deadline.{% endif %}</p>
             <form class="fields" method="post" action="/staff/tickets/{{ ticket.reference }}/settings">
                 <input type="hidden" name="version" value="{{ version }}">
                 <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
@@ -184,11 +245,11 @@
                 <fieldset class="route-review">
                     <legend>Route review <span class="hint">Optional</span></legend>
                     <div class="stack">
-                        <label>Initial route should have been<select name="review_queue"><option value="">Don’t review</option>{% for key, name in queues.items() %}<option value="{{ key }}">{{ name }}{% if key == ticket.initial_queue %} (as routed){% endif %}</option>{% endfor %}</select></label>
-                        <label>Reason for the review<input name="reason" maxlength="400"><span class="hint">Needed when you choose a queue above</span></label>
+                        <label>The first route should have been<select name="review_queue"><option value="">Don’t review</option>{% for key, name in queues.items() %}<option value="{{ key }}">{{ name }}{% if key == ticket.initial_queue %} (as routed){% endif %}</option>{% endfor %}</select></label>
+                        <label>Reason for the review<input name="reason" maxlength="400" aria-describedby="review-reason-hint"><span class="hint" id="review-reason-hint">Needed when you choose a team above</span></label>
                     </div>
                 </fieldset>
-                <div><button class="button primary">Save classification</button></div>
+                <div><button class="button primary">Save labels</button></div>
             </form>
         </details>
         {% endif %}
@@ -196,25 +257,25 @@
         <section class="surface compact" aria-labelledby="customer-heading">
             <h2 id="customer-heading">Other tickets from this customer</h2>
             {% if customer_tickets %}
-            <ul class="mini-list">{% for other in customer_tickets %}<li><a href="/staff/tickets/{{ other.reference }}"><span class="reference">{{ other.reference }}</span> <span dir="auto">{{ other.subject }}</span></a><span class="muted small">{{ queues[other.queue] }} · {{ statuses[other.status] }}</span></li>{% endfor %}</ul>
+            <ul class="mini-list">{% for other in customer_tickets %}<li><a href="/staff/tickets/{{ other.reference }}"><span class="reference">{{ other.reference }}</span> <span{{ text_attrs(other.subject) }}>{{ other.subject }}</span></a><span class="muted small">{{ queues[other.queue] }}, {{ statuses[other.status]|lower }}</span></li>{% endfor %}</ul>
             {% endif %}
             {% if hidden_tickets %}<p class="muted small">{{ hidden_tickets }} more ticket{{ 's' if hidden_tickets != 1 }} from this address belong{{ 's' if hidden_tickets == 1 }} to teams you’re not in.</p>{% endif %}
             {% if not customer_tickets and not hidden_tickets %}<p class="muted small">No other tickets from this address.</p>{% endif %}
         </section>
 
         <details class="surface details-panel">
-            <summary>Initial routing and confidence</summary>
-            <p>{{ queues[ticket.initial_queue] }} · {{ ticket.routing_reason }}</p>
-            <p class="muted small">Rule revision {{ ticket.routing_revision }}</p>
+            <summary>How it was routed</summary>
+            <p>Sent to {{ queues[ticket.initial_queue] }}. <span{{ text_attrs(ticket.routing_reason) }}>{{ ticket.routing_reason }}</span></p>
+            <p class="muted small">Routing rules revision {{ ticket.routing_revision }}</p>
             <dl class="routing-values">
-                {% for field in ('language', 'category', 'urgency') %}<div><dt>{{ field|capitalize }}</dt><dd>{{ labels[field].get(prediction[field], 'Uncertain') }} · {{ '%.0f'|format(prediction[field + '_confidence'] * 100) }}%</dd></div>{% endfor %}
+                {% for field in ('language', 'category', 'urgency') %}<div><dt>{{ field|capitalize }}</dt><dd>{{ labels[field].get(prediction[field], 'Uncertain') }}, {{ '%.0f'|format(prediction[field + '_confidence'] * 100) }}% sure</dd></div>{% endfor %}
             </dl>
         </details>
         {% if can_work %}
         <form class="link-reset" method="post" action="/staff/tickets/{{ ticket.reference }}/private-link">
             <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
             <button class="button secondary" aria-describedby="link-reset-hint">Replace customer link</button>
-            <p class="muted small" id="link-reset-hint">The customer’s current link stops working.</p>
+            <p class="muted small" id="link-reset-hint">Use this if the link was shared by mistake. The customer’s current link stops working.</p>
         </form>
         {% endif %}
     </aside>

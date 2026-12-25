@@ -21,11 +21,16 @@ MAX_REASON = 400
 
 
 def thread(db, ticket_id: int, *, public_only: bool = False) -> list[dict]:
-    visibility = " AND visibility = 'public'" if public_only else ""
-    return [dict(row) for row in db.execute(
-        "SELECT author, visibility, body, created_at FROM messages WHERE ticket_id = ?" + visibility + " ORDER BY id",
-        (ticket_id,),
-    )]
+    """The conversation, oldest first. The staff view also names the staff member who wrote each message;
+    the customer view (``public_only``) never carries staff names."""
+    if public_only:
+        query = "SELECT id, author, visibility, body, created_at FROM messages WHERE ticket_id = ? AND visibility = 'public' ORDER BY id"
+    else:
+        query = (
+            "SELECT m.id, m.author, m.visibility, m.body, m.created_at, COALESCE(NULLIF(s.display_name, ''), s.username) AS author_name "
+            "FROM messages m LEFT JOIN staff s ON s.id = m.user_id WHERE m.ticket_id = ? ORDER BY m.id"
+        )
+    return [dict(row) for row in db.execute(query, (ticket_id,))]
 
 
 def append_message(db, ticket_id: int, *, user_id: int | None, body: str, internal: bool, action_id: str) -> bool:

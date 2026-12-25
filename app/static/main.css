@@ -299,7 +299,7 @@ fieldset { min-width: 0; }
 .nav-group { margin: .75rem .65rem .25rem; color: var(--ink-muted); font-size: .74rem; font-weight: 650; }
 .nav-group:first-child { margin-top: .35rem; }
 .nav-empty { padding: .3rem .65rem .6rem; }
-.summary-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
+.summary-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; margin-bottom: 1rem; }
 .summary-card { display: grid; gap: .1rem; padding: .75rem .95rem; border: 1px solid var(--line); border-radius: var(--r-card); background: var(--surface); color: var(--ink); text-decoration: none; box-shadow: var(--shadow); border-inline-start: 4px solid var(--line-strong); }
 .summary-card:hover { background: var(--surface-hover); }
 .summary-card[aria-current] { outline: 2px solid var(--accent-solid); outline-offset: -1px; }
@@ -324,13 +324,14 @@ fieldset { min-width: 0; }
 .ticket-table tr.is-overdue td:first-child { box-shadow: inset 3px 0 0 var(--urgent-mark); }
 .ticket-table tr.is-at_risk td:first-child { box-shadow: inset 3px 0 0 var(--high-mark); }
 .ticket-cell { min-width: 16rem; }
-.row-link { display: grid; gap: .05rem; color: var(--ink); text-decoration: none; }
+.row-link { display: flex; flex-wrap: wrap; align-items: baseline; gap: .05rem .6rem; color: var(--ink); text-decoration: none; }
 .row-link::after { content: ''; position: absolute; inset: 0; }
 .row-link:focus-visible { outline: none; }
 .row-link:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--r-tag); }
 .row-link .subject { font-weight: 620; overflow-wrap: anywhere; }
 .row-link:hover .subject { text-decoration: underline; text-underline-offset: .18em; }
-.row-sub { display: flex; flex-wrap: wrap; gap: .1rem .5rem; margin-top: .15rem; color: var(--ink-muted); font-size: .8rem; }
+.row-sub { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .75rem; margin-top: .2rem; color: var(--ink-muted); font-size: .8rem; }
+.row-sub .tag { font-size: .72rem; padding-block: 0; }
 .cell-muted { color: var(--ink-muted); }
 .nowrap { white-space: nowrap; }
 .pager { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .7rem 1rem; border-top: 1px solid var(--line); color: var(--ink-muted); font-size: .88rem; }
@@ -363,6 +364,24 @@ fieldset { min-width: 0; }
 .composer-tools label { flex: 1 1 14rem; font-size: .82rem; }
 .composer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .composer-actions .spacer { flex: 1; }
+/* Reply or internal note: one box, two modes. A note turns the box the staff-only yellow. */
+.composer .note-only { display: none; }
+.composer:has(input[name="visibility"][value="internal"]:checked) .reply-only, .composer.note-mode .reply-only { display: none; }
+.composer:has(input[name="visibility"][value="internal"]:checked) .note-only, .composer.note-mode .note-only { display: revert; }
+.composer:has(input[name="visibility"][value="internal"]:checked) textarea, .composer.note-mode textarea { background: var(--note-bg); border-color: var(--note-mark); }
+.composer textarea { min-height: 9rem; }
+.composer > .hint { margin-top: -.35rem; }
+.mode-switch { margin: 0; }
+.mode-switch label { position: relative; display: inline-flex; align-items: center; min-height: 2.2rem; padding: .25rem .8rem; border-radius: var(--r-tag); font-size: .9rem; font-weight: 600; cursor: pointer; }
+.mode-switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.mode-switch label:hover { background: var(--surface-hover); }
+.mode-switch label:has(input:checked) { background: var(--surface); color: var(--accent); box-shadow: var(--shadow); outline: 1px solid var(--line-strong); }
+.mode-switch label:has(input[value="internal"]:checked) { background: var(--note-bg); color: var(--note-ink); outline-color: var(--note-line); }
+.mode-switch label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+.then-status { display: inline-flex; align-items: center; gap: .45rem; font-size: .88rem; color: var(--ink-muted); }
+.then-status select { width: auto; }
+@media (pointer: coarse) { .kbd-hint { display: none; } }
+.draft-status { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-size: .85rem; color: var(--ink-muted); }
 .details-panel { padding-block: .8rem; }
 summary { cursor: pointer; font-weight: 650; }
 summary + p, summary + ul, summary + form { margin-top: .6rem; }
@@ -571,7 +590,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: .05rem .35rem; border: 1
     .summary-strip { gap: .45rem; }
     .summary-card { padding: .6rem .75rem; }
     .bars li { grid-template-columns: minmax(5rem, 7rem) minmax(0, 1fr) 2.8rem; }
-    .page-actions, .page-actions .button { width: 100%; }
+    .page-actions, .page-actions .button, .page-actions form { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; }

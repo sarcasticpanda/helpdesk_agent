@@ -527,7 +527,7 @@ def test_only_a_no_answer_on_a_transfer_records_a_route_review(desk):
     url = f"/staff/tickets/{reference}"
     agent = Staff(desk.app, "agent")
     page = agent.get(url).text
-    assert '<select name="review_queue" required>' in page  # neutral default: the agent has to answer
+    assert '<select name="review_queue" required' in page  # neutral default: the agent has to answer
     assert 'value="receiving" selected' not in page and 'value="handoff" selected' not in page
 
     def reviews():

@@ -1,9 +1,31 @@
+{% set staff_view = customer_copy is not defined %}
 <div class="messages">
     {% for message in messages %}
-    {% set speaker = customer_copy.get(message.author) if customer_copy is defined else ('Internal note' if message.visibility == 'internal' else ('Support agent' if message.author == 'agent' else 'Customer')) %}
-    <article class="message {{ 'internal' if message.visibility == 'internal' else message.author }}" aria-label="{{ speaker }}">
-        <div class="message-meta"><strong>{{ speaker }}</strong><time datetime="{{ message.created_at }}">{{ timestamp(message.created_at) }}</time></div>
-        <p class="message-body" dir="auto">{{ message.body }}</p>
+    {% if staff_view %}
+    {% set kind = 'internal' if message.visibility == 'internal' else message.author %}
+    {% set speaker = ('Internal note by ' ~ (message.author_name or 'staff')) if kind == 'internal' else (('Reply from ' ~ (message.author_name or 'support')) if kind == 'agent' else 'Customer') %}
+    {% else %}
+    {% set kind = message.author %}
+    {% set speaker = customer_copy.get(message.author) %}
+    {% endif %}
+    <article class="message {{ kind }}" aria-label="{{ speaker }}">
+        <div class="message-meta"><strong>{{ speaker }}</strong>{{ when(message.created_at) }}</div>
+        <p class="message-body"{{ text_attrs(message.body) }}>{{ message.body }}</p>
+        {% if staff_view and kind == 'customer' %}
+        {% set translated = translations.get(message.id) if translations is defined else None %}
+        {% if translated %}
+        <div class="translation" id="translation-{{ message.id }}" tabindex="-1" autofocus>
+            <p>English translation by {{ translated.model }}. For you only: the customer never sees it. Check names and numbers against the original.</p>
+            <p lang="en">{{ translated.text }}</p>
+        </div>
+        {% elif translatable is defined and translatable %}
+        <form class="message-tools" method="post" action="/staff/tickets/{{ ticket.reference }}/translate">
+            <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+            <input type="hidden" name="message_id" value="{{ message.id }}">
+            <button class="button secondary small-button">Show in English</button>
+        </form>
+        {% endif %}
+        {% endif %}
     </article>
     {% endfor %}
 </div>

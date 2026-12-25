@@ -2,53 +2,135 @@
 {% block title %}Queues · Deskline{% endblock %}
 {% block content %}
 {% set staff = request.state.staff %}
-<div class="page-heading"><div><h1>Queues</h1><p class="muted">{% if staff.role == 'admin' %}Every team’s tickets.{% else %}Tickets for {{ staff.teams|length }} team{{ 's' if staff.teams|length != 1 }} you work in.{% endif %}</p></div><a class="button secondary" href="/tickets/new">Open public form</a></div>
-{% if moved %}<p class="notice" role="status">{{ moved }} moved to a team you’re not in. It’s off your list now.</p>{% endif %}
+{% macro query(changes={}) -%}
+?{{ dict(filters, **changes)|dictsort|selectattr(1)|list|urlencode }}
+{%- endmacro %}
+{% set filtered = search or active_status or filters.writing or filters.urgency or filters.category or active_sla %}
+<div class="page-heading">
+    <div>
+        <h1>Queues</h1>
+        <p class="muted">{% if staff.role == 'admin' %}Every team’s tickets.{% else %}Tickets for the {{ staff.teams|length }} team{{ 's' if staff.teams|length != 1 }} you work in, and tickets shared with you.{% endif %}</p>
+    </div>
+    <div class="page-actions">
+        {% if can_take %}
+        <form method="post" action="/staff/queues/next" class="form-inline">
+            <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+            <button class="button primary" aria-describedby="take-next-hint">Take next ticket</button>
+        </form>
+        {% endif %}
+        <a class="button secondary" href="/tickets/new">Open public form</a>
+    </div>
+</div>
+{% if can_take %}<p class="visually-hidden" id="take-next-hint">Assigns you the unassigned ticket in your teams whose first reply is due soonest.</p>{% endif %}
+{% if moved %}<p class="notice" role="status" tabindex="-1" autofocus>{{ moved }} moved to a team you’re not in. It’s off your list now.</p>{% endif %}
+{% if notice %}<p class="notice" role="status" tabindex="-1" autofocus>{{ notice }}</p>{% endif %}
+
+<nav class="summary-strip" aria-label="Needs attention">
+    <a class="summary-card alert {{ 'has-items' if summary.overdue }}" href="/staff/queues?sla=overdue" {% if active_sla == 'overdue' %}aria-current="page"{% endif %}>
+        <span class="count">{{ summary.overdue }}</span><span class="label">First reply overdue</span>
+    </a>
+    <a class="summary-card warn {{ 'has-items' if summary.due_soon }}" href="/staff/queues?sla=due_soon" {% if active_sla == 'due_soon' %}aria-current="page"{% endif %}>
+        <span class="count">{{ summary.due_soon }}</span><span class="label">Due within an hour</span>
+    </a>
+    <a class="summary-card" href="/staff/queues?view=unassigned" {% if active_view == 'unassigned' %}aria-current="page"{% endif %}>
+        <span class="count">{{ view_counts.unassigned }}</span><span class="label">{{ 'Unassigned' if staff.role == 'admin' else 'Unassigned in my teams' }}</span>
+    </a>
+    <a class="summary-card" href="/staff/queues?view=replied" {% if active_view == 'replied' %}aria-current="page"{% endif %}>
+        <span class="count">{{ view_counts.replied }}</span><span class="label">Customer replied</span>
+    </a>
+</nav>
+
 <div class="workspace-grid">
     <nav class="surface queue-nav" aria-label="Ticket views and queues">
         <p class="nav-group">My work</p>
         {% for key, name in views.items() %}
-        {% if key != 'shared' or staff.role != 'admin' %}
+        {% if key not in ('unassigned', 'replied') and (key != 'shared' or staff.role != 'admin') %}
         <a href="/staff/queues?view={{ key }}" {% if key == active_view %}aria-current="page"{% endif %}>{{ name }}<span>{{ view_counts[key] }}</span></a>
         {% endif %}
         {% endfor %}
         <p class="nav-group">Team queues</p>
-        <a href="/staff/queues" {% if not active_queue and not active_view %}aria-current="page"{% endif %}>{{ 'All queues' if staff.role == 'admin' else 'All my queues' }}<span>{{ counts.values()|sum }}</span></a>
+        <a href="/staff/queues" {% if not active_queue and not active_view and not active_sla %}aria-current="page"{% endif %}>{{ 'All queues' if staff.role == 'admin' else 'All my queues' }}<span>{{ counts.values()|sum }}</span></a>
         {% for key, name in team_queues.items() %}
         <a href="/staff/queues?queue={{ key }}" {% if key == active_queue and not active_view %}aria-current="page"{% endif %}>{{ name }}<span>{{ counts.get(key, 0) }}</span></a>
         {% else %}
         <p class="muted small nav-empty">You’re not in a team yet. Ask an admin to add you.</p>
         {% endfor %}
+        <p class="hint nav-empty">Counts show tickets that are not resolved.</p>
     </nav>
-    <section class="surface list-panel" aria-label="Tickets">
+
+    <section class="surface list-panel" aria-labelledby="list-heading">
+        <h2 class="visually-hidden" id="list-heading">Tickets</h2>
         <form class="filters" method="get" action="/staff/queues">
-            <input type="hidden" name="queue" value="{{ active_queue }}"><input type="hidden" name="view" value="{{ active_view }}">
-            <label>Find a ticket<input name="search" type="search" placeholder="Subject, ticket number, or email" value="{{ search }}"></label>
-            <label>Status<select name="status"><option value="">All statuses</option>{% for key, name in statuses.items() %}<option value="{{ key }}" {% if key == active_status %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
-            <button class="button secondary">Filter</button>
+            {% for key in ('queue', 'view', 'sla') %}{% if filters[key] %}<input type="hidden" name="{{ key }}" value="{{ filters[key] }}">{% endif %}{% endfor %}
+            <label class="search-field"><span>Search <span class="hint">subject, message text, ticket number or email</span></span><input name="search" type="search" value="{{ search }}"></label>
+            <label>Status<select name="status"><option value="">Any status</option>{% for key, name in statuses.items() %}<option value="{{ key }}" {% if key == active_status %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+            <label>Written in<select name="writing"><option value="">Any language</option>{% for key, pair in writing_filters.items() %}<option value="{{ key }}" {% if key == filters.writing %}selected{% endif %}>{{ writing_form(pair[0], pair[1]) }}</option>{% endfor %}</select></label>
+            <label>Urgency<select name="urgency"><option value="">Any urgency</option>{% for key, name in labels.urgency.items() %}<option value="{{ key }}" {% if key == filters.urgency %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+            <label>Category<select name="category"><option value="">Any category</option>{% for key, name in labels.category.items() %}<option value="{{ key }}" {% if key == filters.category %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+            <label>Sort<select name="sort">{% for key, name in sorts.items() %}<option value="{{ key }}" {% if key == filters.sort %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+            <button class="button secondary">Apply</button>
         </form>
+        {% if filtered %}
+        <p class="active-filter">
+            <span>{% if active_sla %}Showing tickets whose first reply is {{ 'overdue' if active_sla == 'overdue' else 'due within an hour' }}.{% else %}Filters are on.{% endif %}</span>
+            <a href="/staff/queues{{ query({'search': '', 'status': '', 'writing': '', 'urgency': '', 'category': '', 'sla': '', 'page_no': ''}) }}">Clear filters</a>
+        </p>
+        {% endif %}
         {% if tickets %}
-        <ul class="ticket-list">
+        <div class="table-scroll">
+        <table class="ticket-table">
+            <thead><tr>
+                <th scope="col">Ticket</th><th scope="col" class="col-team">Team</th><th scope="col" class="col-status">Status</th>
+                <th scope="col" class="col-urgency">Urgency</th><th scope="col" class="col-sla">First reply</th><th scope="col" class="col-assignee">Assignee</th>
+            </tr></thead>
+            <tbody>
             {% for ticket in tickets %}
-            <li><a class="ticket-row" href="/staff/tickets/{{ ticket.reference }}">
-                <div><span class="reference">{{ ticket.reference }}</span><strong class="subject" dir="auto">{{ ticket.subject }}</strong><span class="muted small">{{ queues[ticket.queue] }} · {{ labels.language.get(ticket.language, 'Language uncertain') }} · {{ statuses[ticket.status] }} · {{ ticket.assignee_name or 'Unassigned' }}</span></div>
-                {% set sla = sla_state(ticket.created_at, ticket.due_at, ticket.first_reply_at, status=ticket.status) %}
-                <div class="row-meta"><span class="tag {{ ticket.urgency or '' }}">{{ labels.urgency.get(ticket.urgency, 'Uncertain') }}</span><span class="small sla-text sla-{{ sla }}">{{ sla_text(ticket.due_at, ticket.first_reply_at, status=ticket.status) }}{% if sla == 'at_risk' %}<span class="visually-hidden">, due soon</span>{% endif %}</span></div>
-            </a></li>
+            {% set sla = sla_state(ticket.created_at, ticket.due_at, ticket.first_reply_at, status=ticket.status) %}
+            {% set waiting_on_us = ticket.first_reply_at and ticket.last_author == 'customer' and ticket.status != 'resolved' %}
+            <tr class="is-{{ sla }}">
+                <td class="ticket-cell">
+                    <a class="row-link" href="/staff/tickets/{{ ticket.reference }}">
+                        <span class="reference">{{ ticket.reference }}</span>
+                        <span class="subject"{{ text_attrs(ticket.subject) }}>{{ ticket.subject }}</span>
+                    </a>
+                    <span class="row-sub">
+                        <span>{{ writing_form(ticket.language, ticket.script) }}</span>
+                        <span>{{ labels.category.get(ticket.category, 'Category uncertain') }}</span>
+                        <span>Received {{ ago(ticket.created_at) }}</span>
+                        {% if waiting_on_us %}<span class="tag high">Customer replied {{ ago(ticket.last_activity) }}</span>{% endif %}
+                    </span>
+                </td>
+                <td class="col-team">{{ queues[ticket.queue] }}</td>
+                <td class="col-status">{% if ticket.status == 'resolved' %}<span class="tag resolved">{{ statuses[ticket.status] }}</span>{% else %}{{ statuses[ticket.status] }}{% endif %}</td>
+                <td class="col-urgency"><span class="tag {{ ticket.urgency or 'plain' }}">{{ labels.urgency.get(ticket.urgency, 'Uncertain') }}</span></td>
+                <td class="col-sla"><span class="sla-text sla-{{ sla }}">{{ sla_text(ticket.due_at, ticket.first_reply_at, status=ticket.status) }}{% if sla == 'at_risk' %}<span class="visually-hidden">, due soon</span>{% endif %}</span></td>
+                <td class="col-assignee {{ 'cell-muted' if not ticket.assignee_name }}">{{ ticket.assignee_name or 'Unassigned' }}</td>
+            </tr>
             {% endfor %}
-        </ul>
+            </tbody>
+        </table>
+        </div>
         <nav class="pager" aria-label="Ticket pages">
-            {% set base = '?queue=' ~ active_queue ~ '&view=' ~ active_view ~ '&status=' ~ active_status ~ '&search=' ~ search|urlencode %}
-            {% if page_no > 1 %}<a href="{{ base }}&amp;page_no={{ page_no - 1 }}">Previous</a>{% endif %}
             <span>Page {{ page_no }}</span>
-            {% if has_next %}<a href="{{ base }}&amp;page_no={{ page_no + 1 }}">Next</a>{% endif %}
+            <span class="pager-links">
+                {% if page_no > 1 %}<a href="/staff/queues{{ query({'page_no': page_no - 1}) }}">Previous page</a>{% endif %}
+                {% if has_next %}<a href="/staff/queues{{ query({'page_no': page_no + 1}) }}">Next page</a>{% endif %}
+            </span>
         </nav>
+        {% elif page_no > 1 %}
+        <div class="empty-state">
+            <h2>This page is past the end of the list</h2>
+            <p><a href="/staff/queues{{ query({'page_no': ''}) }}">Go to the first page</a></p>
+        </div>
         {% else %}
         <div class="empty-state">
-            {% if active_view == 'mine' %}<h2>Nothing assigned to you</h2><p>Take a ticket from one of your team queues.</p>
+            {% if filtered %}<h2>No tickets match these filters</h2><p><a href="/staff/queues{{ query({'search': '', 'status': '', 'writing': '', 'urgency': '', 'category': '', 'sla': '', 'page_no': ''}) }}">Clear filters</a> to see the whole list.</p>
+            {% elif active_view == 'mine' %}<h2>Nothing assigned to you</h2><p>{% if can_take %}Use Take next ticket, or open one from your team queues.{% else %}Tickets assigned to you will appear here.{% endif %}</p>
+            {% elif active_view == 'unassigned' %}<h2>Every ticket has an owner</h2><p>New tickets for your teams will appear here.</p>
+            {% elif active_view == 'replied' %}<h2>No customers are waiting on a follow-up</h2><p>When a customer writes again after a reply, the ticket appears here.</p>
             {% elif active_view == 'approvals' %}<h2>No approvals waiting</h2><p>Requests from other teams will appear here.</p>
             {% elif active_view == 'shared' %}<h2>Nothing shared with your teams</h2><p>Tickets other teams share with you appear here.</p>
-            {% else %}<h2>No tickets found</h2><p>Choose another queue or clear your filters.</p>{% endif %}
+            {% else %}<h2>No tickets here</h2><p>Choose another queue.</p>{% endif %}
         </div>
         {% endif %}
     </section>
