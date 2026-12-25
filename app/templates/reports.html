@@ -1,18 +1,169 @@
 {% extends 'base.html' %}
 {% block title %}Reports · Deskline{% endblock %}
+{% macro bars(items, label) %}
+<ul class="bars" aria-label="{{ label }}">
+    {% for item in items %}
+    <li><span>{{ item.label }}</span><svg class="bar-track" aria-hidden="true" focusable="false"><rect class="track" width="100%" height="100%" rx="3"></rect><rect width="{{ item.width }}%" height="100%" rx="3"></rect></svg><span class="value">{{ item.count }}<span class="visually-hidden"> {{ 'ticket' if item.count == 1 else 'tickets' }}</span></span></li>
+    {% endfor %}
+</ul>
+{% endmacro %}
+{% macro met(stats, empty='No replies yet') %}{% if stats.decided %}{{ stats.met_pct }}%{% else %}<span class="muted">{{ empty }}</span>{% endif %}{% endmacro %}
+{% macro median(stats) %}{% if stats.median is not none %}{{ duration(stats.median) }}{% else %}<span class="muted">No replies yet</span>{% endif %}{% endmacro %}
 {% block content %}
-<div class="page-heading"><div><h1>Reports</h1><p class="muted">Ticket volume, routing reviews, and first response times.</p></div></div>
-<form class="surface filters report-filter" method="get" action="/staff/reports">
-    <label>Start date<input type="date" name="start" value="{{ start or '' }}"></label><label>End date<input type="date" name="end" value="{{ end or '' }}"></label><button class="button secondary">Apply dates</button><a href="/staff/reports">Clear dates</a>
-    <span class="hint">Dates are in UTC.</span>
-</form>
-<div class="report-grid">
-    <section class="surface compact"><h2>Tickets received</h2><p class="metric">{{ result.total }}</p></section>
-    <section class="surface compact"><h2>Reviewed routing accuracy</h2><p class="metric">{% if result.reviewed %}{{ '%.0f'|format(result.correct * 100 / result.reviewed) }}%{% else %}—{% endif %}</p><p class="muted small">{{ result.correct }} correct · {{ result.reviewed }} reviewed of {{ result.total }}</p></section>
-    <section class="surface compact"><h2>Median first response</h2><p class="metric">{% if result.median_minutes is not none %}{{ result.median_minutes }} min{% else %}—{% endif %}</p><p class="muted small">{{ result.replied }} answered · {{ result.total - result.replied }} unanswered</p></section>
+<div class="page-heading">
+    <div>
+        <h1>Reports</h1>
+        <p class="muted">Ticket volume, first response times, and routing quality.</p>
+        <p class="small muted report-scope">{{ scope }}</p>
+    </div>
+    {% if result %}<div class="page-actions"><a class="button secondary" href="{{ csv_url }}">Download CSV</a></div>{% endif %}
 </div>
-<section class="surface stacked" aria-labelledby="volume-title">
-    <h2 id="volume-title">Volume by language and category</h2>
-    {% if result.cross %}<table><thead><tr><th scope="col">Language</th><th scope="col">Category</th><th scope="col">Tickets</th></tr></thead><tbody>{% for row in result.cross %}<tr><td>{{ labels.language.get(row.language, 'Uncertain') }}</td><td>{{ labels.category.get(row.category, 'Uncertain') }}</td><td>{{ row.total }}</td></tr>{% endfor %}</tbody></table>{% else %}<p class="muted">No tickets match this date range.</p>{% endif %}
+
+<form class="surface filters report-filter" method="get" action="/staff/reports">
+    {% if date_error %}<p class="notice error" role="alert" id="date-error">{{ date_error }}</p>{% endif %}
+    {% set invalid = ' aria-invalid="true" aria-describedby="date-error"'|safe %}
+    <label>Start date<input type="date" name="start" value="{{ start or '' }}"{% if 'start' in bad_fields|default(()) %}{{ invalid }}{% endif %}></label>
+    <label>End date<input type="date" name="end" value="{{ end or '' }}"{% if 'end' in bad_fields|default(()) %}{{ invalid }}{% endif %}></label>
+    <button class="button secondary">Apply dates</button><a href="/staff/reports">Clear dates</a>
+    <span class="hint">Dates are in UTC. A ticket counts on the day it was created.</span>
+</form>
+
+{% if not result %}
+<p class="quiet-state">Fix the dates above to see the report.</p>
+{% else %}
+{% set response = result.response %}
+<div class="report-grid">
+    <section class="surface compact kpi"><h2>Tickets received</h2><p class="metric">{{ result.received }}</p><p class="muted small">{{ range_text }}</p></section>
+    <section class="surface compact kpi"><h2>Open now</h2><p class="metric">{{ result.open }}</p><p class="muted small">Not resolved yet</p></section>
+    <section class="surface compact kpi"><h2>Overdue now</h2><p class="metric">{{ result.overdue }}</p><p class="muted small">Past the target with no first reply</p></section>
+    <section class="surface compact kpi"><h2>First-response target met</h2>
+        {% if response.decided %}<p class="metric">{{ response.met_pct }}%</p><p class="muted small">{{ response.met }} of {{ response.decided }} on time</p>
+        {% else %}<p class="metric-empty">No replies yet</p><p class="muted small">Nothing has passed its target</p>{% endif %}
+    </section>
+    <section class="surface compact kpi"><h2>Median first response</h2>
+        {% if response.median is not none %}<p class="metric">{{ duration(response.median) }}</p><p class="muted small">From {{ response.replied }} first {{ 'reply' if response.replied == 1 else 'replies' }}</p>
+        {% else %}<p class="metric-empty">No replies yet</p>{% endif %}
+    </section>
+</div>
+<div class="report-grid">
+    <section class="surface compact kpi"><h2>Routing accuracy</h2>
+        {% if result.accuracy.reviewed %}<p class="metric">{{ result.accuracy.pct }}%</p><p class="muted small">{{ result.accuracy.correct }} correct of {{ result.accuracy.reviewed }} reviewed, Triage not counted</p>
+        {% else %}<p class="metric-empty">No reviews yet</p><p class="muted small">Triage not counted</p>{% endif %}
+    </section>
+    <section class="surface compact kpi"><h2>Sorted out of Triage</h2>
+        {% if result.triage_started %}<p class="metric">{{ result.triage_sorted }}</p><p class="muted small">Of {{ result.triage_started }} that started in Triage</p>
+        {% else %}<p class="metric-empty">None started in Triage</p>{% endif %}
+    </section>
+    <aside class="quiet-state kpi-note small" aria-label="How these numbers work">
+        <p><strong>Target met</strong> counts tickets that got a first reply, or passed the target without one. Tickets closed without a reply are left out.</p>
+        <p><strong>Routing accuracy</strong> counts reviewed tickets that did not start in Triage. Triage holds tickets the model was unsure about.</p>
+    </aside>
+</div>
+
+<div class="report-columns">
+    <section class="surface compact" aria-labelledby="forms-title">
+        <h2 id="forms-title">Tickets by writing form</h2>
+        {% if result.received %}{{ bars(result.by_form, 'Tickets by writing form') }}{% else %}<p class="muted">No tickets in this date range.</p>{% endif %}
+    </section>
+    <section class="surface compact" aria-labelledby="categories-title">
+        <h2 id="categories-title">Tickets by category</h2>
+        {% if result.received %}{{ bars(result.by_category, 'Tickets by category') }}{% else %}<p class="muted">No tickets in this date range.</p>{% endif %}
+    </section>
+</div>
+
+<section class="surface compact stacked" aria-labelledby="matrix-title">
+    <div class="section-heading"><h2 id="matrix-title">Writing form by category</h2><span class="hint">Darker cells hold more tickets.</span></div>
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead><tr><th scope="col">Writing form</th>{% for name in result.categories %}<th scope="col" class="num">{{ name }}</th>{% endfor %}<th scope="col" class="num">Total</th></tr></thead>
+            <tbody>
+                {% for row in result.matrix.rows %}
+                <tr><th scope="row">{{ row.label }}</th>{% for cell in row.cells %}<td class="num{% if cell.heat %} heat-{{ cell.heat }}{% else %} muted{% endif %}">{{ cell.count }}</td>{% endfor %}<td class="num">{{ row.total }}</td></tr>
+                {% endfor %}
+            </tbody>
+            <tfoot><tr><th scope="row">Total</th>{% for total in result.matrix.totals %}<td class="num">{{ total }}</td>{% endfor %}<td class="num">{{ result.matrix.total }}</td></tr></tfoot>
+        </table>
+    </div>
 </section>
+
+<section class="surface compact stacked" aria-labelledby="teams-title">
+    <div class="section-heading"><h2 id="teams-title">Teams</h2><span class="hint">Each ticket counts for the team that owns it now.</span></div>
+    <div class="table-scroll">
+        <table class="data-table">
+            <thead><tr><th scope="col">Team</th><th scope="col" class="num">Received</th><th scope="col" class="num">Open now</th><th scope="col" class="num">Overdue now</th><th scope="col" class="num">Median first response</th><th scope="col" class="num">Target met</th></tr></thead>
+            <tbody>
+                {% for team in result.teams %}
+                <tr>
+                    <th scope="row">{{ team.label }}{% if team.shared_only %} <span class="hint">only tickets you can open</span>{% endif %}</th>
+                    <td class="num">{{ team.received }}</td><td class="num">{{ team.open }}</td><td class="num">{{ team.overdue }}</td>
+                    <td class="num">{{ median(team.response) }}</td><td class="num">{{ met(team.response, 'None yet') }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            {% set total = result.team_total %}
+            <tfoot><tr><th scope="row">Total</th><td class="num">{{ total.received }}</td><td class="num">{{ total.open }}</td><td class="num">{{ total.overdue }}</td><td class="num">{{ median(total.response) }}</td><td class="num">{{ met(total.response, 'None yet') }}</td></tr></tfoot>
+        </table>
+    </div>
+</section>
+
+<div class="report-columns">
+    <section class="surface compact" aria-labelledby="urgency-title">
+        <h2 id="urgency-title">First response by urgency</h2>
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead><tr><th scope="col">Urgency</th><th scope="col" class="num">Target</th><th scope="col" class="num">Tickets</th><th scope="col" class="num">Median</th><th scope="col" class="num">Target met</th></tr></thead>
+                <tbody>
+                    {% for row in result.by_urgency %}
+                    <tr><th scope="row">{{ row.label }}</th><td class="num">{{ duration(row.target) }}</td><td class="num">{{ row.count }}</td><td class="num">{{ median(row.response) }}</td><td class="num">{{ met(row.response, 'None yet') }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if result.by_urgency|selectattr('label', 'equalto', 'Not set')|list %}<p class="hint">Tickets with no urgency use the Normal target.</p>{% endif %}
+    </section>
+    <section class="surface compact" aria-labelledby="accuracy-title">
+        <h2 id="accuracy-title">Routing accuracy by writing form</h2>
+        <div class="table-scroll">
+            <table class="data-table">
+                <thead><tr><th scope="col">Writing form</th><th scope="col" class="num">Reviewed</th><th scope="col" class="num">Correct</th><th scope="col" class="num">Accuracy</th></tr></thead>
+                <tbody>
+                    {% for row in result.accuracy_by_form %}
+                    <tr><th scope="row">{{ row.label }}</th><td class="num">{{ row.reviewed }}</td><td class="num">{{ row.correct }}</td><td class="num">{% if row.reviewed %}{{ row.pct }}%{% else %}<span class="muted">No reviews</span>{% endif %}</td></tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot><tr><th scope="row">Total</th><td class="num">{{ result.accuracy.reviewed }}</td><td class="num">{{ result.accuracy.correct }}</td><td class="num">{% if result.accuracy.reviewed %}{{ result.accuracy.pct }}%{% else %}<span class="muted">No reviews</span>{% endif %}</td></tr></tfoot>
+            </table>
+        </div>
+        <p class="hint">Tickets that started in Triage are not counted.</p>
+    </section>
+</div>
+
+<section class="surface compact stacked" aria-labelledby="corrections-title">
+    <div class="section-heading">
+        <h2 id="corrections-title">Latest routing corrections</h2>
+        <span class="hint">{% if result.correction_count > result.corrections|length %}The latest {{ result.corrections|length }} of {{ result.correction_count }}. {% endif %}Tickets sorted out of Triage are not listed.</span>
+    </div>
+    {% if result.corrections %}
+    <div class="table-scroll">
+        <table class="data-table corrections">
+            <thead><tr><th scope="col">Ticket</th><th scope="col">First route</th><th scope="col">Correct route</th><th scope="col">Reviewed by</th><th scope="col">When</th><th scope="col">Reason</th></tr></thead>
+            <tbody>
+                {% for row in result.corrections %}
+                <tr>
+                    <td><a class="reference" href="/staff/tickets/{{ row.reference }}">{{ row.reference }}</a><span class="small correction-subject"{{ text_attrs(row.subject) }}>{{ row.subject }}</span></td>
+                    <td data-label="First route">{{ queues.get(row.initial_queue, row.initial_queue) }}</td>
+                    <td data-label="Correct route">{{ queues.get(row.reviewed_queue, row.reviewed_queue) }}</td>
+                    <td data-label="Reviewed by">{{ row.reviewer }}</td>
+                    <td data-label="When" class="small">{{ when(row.reviewed_at) }}</td>
+                    <td data-label="Reason"><span{{ text_attrs(row.review_reason) }}>{{ row.review_reason }}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="muted">No routing corrections in this date range.</p>
+    {% endif %}
+</section>
+{% endif %}
 {% endblock %}
