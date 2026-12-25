@@ -362,6 +362,7 @@ fieldset { min-width: 0; }
 .composer-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .composer-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; padding: .6rem; border-radius: var(--r-control); background: var(--surface-sunken); border: 1px solid var(--line); }
 .composer-tools label { flex: 1 1 14rem; font-size: .82rem; }
+.composer-tools .button { min-height: 2.5rem; }
 .composer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .composer-actions .spacer { flex: 1; }
 /* Reply or internal note: one box, two modes. A note turns the box the staff-only yellow. */
@@ -369,7 +370,7 @@ fieldset { min-width: 0; }
 .composer:has(input[name="visibility"][value="internal"]:checked) .reply-only, .composer.note-mode .reply-only { display: none; }
 .composer:has(input[name="visibility"][value="internal"]:checked) .note-only, .composer.note-mode .note-only { display: revert; }
 .composer:has(input[name="visibility"][value="internal"]:checked) textarea, .composer.note-mode textarea { background: var(--note-bg); border-color: var(--note-mark); }
-.composer textarea { min-height: 9rem; }
+.composer textarea { min-height: 9rem; max-height: 60vh; field-sizing: content; }  /* grows with an inserted reply or draft */
 .composer > .hint { margin-top: -.35rem; }
 .mode-switch { margin: 0; }
 .mode-switch label { position: relative; display: inline-flex; align-items: center; min-height: 2.2rem; padding: .25rem .8rem; border-radius: var(--r-tag); font-size: .9rem; font-weight: 600; cursor: pointer; }
