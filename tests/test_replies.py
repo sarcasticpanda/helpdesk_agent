@@ -52,9 +52,9 @@ def test_every_install_gets_25_starter_replies_across_the_five_writing_forms(des
         assert len(body) <= 600 and "\u2013" not in body and "\u2014" not in body and "{" not in body
         # The same checks an admin's reply gets, so a starter reply is never filed under the wrong script.
         assert clean_reply(reply)["body"] == body
-        if reply["script"] == "latin":
-            # Hinglish never borrows Bangla words, Banglish never borrows Hindi ones, and neither is plain English.
-            assert unusable_reason(body, reply["language"], reply["script"]) == ""
+        # The checks a model draft gets: no loops, the right script, Hinglish without Bangla words and
+        # Banglish without Hindi ones, and neither of them plain English.
+        assert unusable_reason(body, reply["language"], reply["script"]) == ""
 
 
 def test_admin_adds_edits_and_removes_a_reply(desk):

@@ -18,6 +18,7 @@ from sklearn.pipeline import FeatureUnion, Pipeline
 from sklearn.preprocessing import FunctionTransformer
 
 from . import labels
+from .text import word_tokens
 
 
 LANGUAGES = tuple(labels.LANGUAGES)
@@ -153,20 +154,7 @@ def detect_script(subject: str, body: str = "") -> str:
     return present[0] if len(present) == 1 else "mixed"
 
 
-def _word_tokens(text: str) -> list[str]:
-    # Python's usual word regex splits vowel signs from Indic letters.
-    tokens: list[str] = []
-    token: list[str] = []
-    for character in text:
-        kind = unicodedata.category(character)[0]
-        if kind in ("L", "N") or (kind == "M" and token):
-            token.append(character)
-        elif token:
-            tokens.append("".join(token))
-            token.clear()
-    if token:
-        tokens.append("".join(token))
-    return tokens
+_word_tokens = word_tokens
 
 
 # Words that say nothing about what the problem is, in the five writing forms. A ticket made only of these

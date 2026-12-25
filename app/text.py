@@ -20,3 +20,24 @@ def clean_text(value, *, multiline: bool = False) -> str:
     kept = "\n\t" if multiline else ""
     text = "".join(ch for ch in value if ch in kept or (ch not in INVISIBLE and unicodedata.category(ch) not in ("Cc", "Cs")))
     return text.strip() if multiline else " ".join(text.split())
+
+
+def word_tokens(text: str) -> list[str]:
+    """Split text into words, keeping Hindi and Bangla vowel signs with their letters.
+
+    Python's ``\\w`` does not match combining marks, so ``re.findall(r"\\w+")`` breaks
+    "धन्यवाद" into "धन", "यव", "द". Letters and digits start or continue a word;
+    marks only continue one.
+    """
+    tokens: list[str] = []
+    token: list[str] = []
+    for character in text:
+        kind = unicodedata.category(character)[0]
+        if kind in ("L", "N") or (kind == "M" and token):
+            token.append(character)
+        elif token:
+            tokens.append("".join(token))
+            token.clear()
+    if token:
+        tokens.append("".join(token))
+    return tokens

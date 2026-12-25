@@ -11,6 +11,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from .text import word_tokens
+
 
 LOGGER = logging.getLogger("helpdesk")
 
@@ -162,7 +164,7 @@ def unusable_reason(draft: str, language: str, script: str) -> str:
     a reply in the wrong script, English replies to Hinglish or Banglish, and
     Hindi words in Banglish (or Bangla words in Hinglish).
     """
-    words = re.findall(r"\w+", draft.casefold())
+    words = word_tokens(draft.casefold())
     trigrams = Counter(zip(words, words[1:], words[2:]))
     if trigrams and max(trigrams.values()) >= 3:
         return "it repeats itself"

@@ -238,6 +238,7 @@ def test_respelled_echo_from_a_real_banglish_draft_is_trimmed():
     ("आपकी शिकायत मिल गई है। कृपया ट्रांज़ैक्शन आईडी भेजें।", "hi", "latin", "script"),
     ("Aap er registered email ta pathan, amra dekhbo.", "bn", "latin", "mixes"),
     ("Aapka payment check karenge, kintu UTR ID bhej dijiye.", "hi", "latin", "mixes"),
+    ("कृपया जाँच करें। कृपया जाँच करें। कृपया जाँच करें।", "hi", "devanagari", "repeats"),
 ])
 def test_broken_drafts_are_recognised(draft, language, script, problem):
     assert problem in drafts.unusable_reason(draft, language, script)
@@ -249,6 +250,10 @@ def test_broken_drafts_are_recognised(draft, language, script, problem):
     ("Payment niye apnar oshubidhar jonno amra dukkhito. Transaction ID ta pathan, amra dekhchi.", "bn", "latin"),
     ("আপনার অসুবিধার জন্য আমরা দুঃখিত। ট্রানজ্যাকশন আইডি আর OTP ছাড়া অন্য তথ্য পাঠান।", "bn", "bengali"),
     ("Sorry about the trouble. Could you send the invoice number?", "en", "latin"),
+    # Ordinary phrases used three times. Splitting on Python's \w broke these words into single letters,
+    # so they looked like a loop and good Hindi and Bangla drafts were thrown away.
+    ("संपर्क करने के लिए धन्यवाद। परेशानी के लिए माफ़ी चाहते हैं। जाँच के लिए ट्रांज़ैक्शन ID भेजें।", "hi", "devanagari"),
+    ("যোগাযোগ করার জন্য ধন্যবাদ। অসুবিধার জন্য আমরা দুঃখিত। দেখার জন্য ট্রানজ্যাকশন আইডি পাঠান।", "bn", "bengali"),
 ])
 def test_good_drafts_pass_the_usability_check(draft, language, script):
     assert drafts.unusable_reason(draft, language, script) == ""
