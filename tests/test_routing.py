@@ -45,6 +45,15 @@ REAL_INCIDENTS = [
     "কেউ আমার অ্যাকাউন্টে ঢুকে পাসওয়ার্ড বদলে দিছে", "অ্যাকাউন্টের নিয়ন্ত্রণ অন্য কেউ নিয়ে নিয়েছে",
     "র‍্যানসমওয়ার হামলা হয়েছে", "রেনসমওয়্যার হামলা হয়েছে", "সব ফাইল এনক্রিপ্ট করে টাকা চাইছে",
     "We did ransomware training last month, but now our files are encrypted and there is a ransom note.",
+    # Found by the release-polish audit on 25 Dec: email, social and device accounts, punctuation, the writer as the
+    # victim, unauthorised logins, and the password named before the person who changed it.
+    "My email was hacked", "my instagram got hacked", "My WhatsApp has been hacked", "mera gmail hack ho gaya",
+    "amar facebook hack hoye geche", "hacked!! my email account", "Help! Hacked? My account.", "I think I have been hacked",
+    "Unauthorized login to my account from another country", "mera password kisi ne badal diya",
+    "My password was changed by someone", "amar password keu change kore diyeche", "मेरा पासवर्ड किसी ने बदल दिया",
+    "আমার পাসওয়ার্ড কেউ বদলে দিয়েছে", "We were hacked last night, all systems down", "mujhe lagta hai main hack ho gaya",
+    "ami hack hoye gechi mone hoy", "मुझे लगता है मैं हैक हो गया", "আমি হ্যাক হয়ে গেছি", "Our website was hacked",
+    "My phone got hacked and someone is sending messages",
 ]
 NOT_INCIDENTS = [
     "my account wasn't hacked, just locked", "How do I prevent ransomware?", "How can we protect our office from ransomware?",
@@ -60,6 +69,10 @@ NOT_INCIDENTS = [
     "staff der ransomware training dite chai", "ransomware theke kivabe bachbo? amader kichu hoy nai",
     "অ্যাকাউন্ট হ্যাক হয়নি, শুধু পাসওয়ার্ড ভুলে গেছি", "র‍্যানসমওয়্যার কী?", "র‍্যানসমওয়্যার কিভাবে ঠেকাবো?",
     "অ্যাকাউন্ট হ্যাক হওয়া থেকে কীভাবে বাঁচব?", "র‍্যানসমওয়্যার থেকে বাঁচার উপায় কী? আমাদের কিছু হয়নি",
+    "How do I protect my email from being hacked?", "Can you change my email address on the account?",
+    "Please update the phone number on my account", "I read in the news that a bank got hacked. Is my data safe?",
+    "Unauthorized transaction on my card, please refund", "Our IT admin changed my password, please confirm",
+    "Hackathon registration fee refund", "Kya mera account safe hai? Just asking", "Mobile app crashes on login",
 ]
 
 

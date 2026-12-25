@@ -16,10 +16,16 @@ def _pattern(source: str) -> re.Pattern:
     return re.compile(unicodedata.normalize("NFKC", source), re.IGNORECASE)
 
 
-# Words people use for "my account", including short forms (acc, a/c, id) and Hindi and Bangla spellings.
+# Words people use for "my account", including short forms (acc, a/c, id) and Hindi and Bangla spellings,
+# plus the email, social, payment and device accounts customers also call "my account".
 ACCOUNT_TERM = (
-    r"(?:\b(?:accounts?|acounts?|accnt|acct|acc|a/c|ids?|login(?:\s+id)?|profile|khata|khate|akaunt|ekaunt)\b"
-    r"|खाता|खाते|अकाउंट|एकाउंट|अकॉउंट|आईडी|आइडी|प्रोफ़?ाइल|লগইন|অ্যাকাউন্ট|একাউন্ট|এ্যাকাউন্ট|আইডি|প্রোফাইল)"
+    r"(?:\b(?:accounts?|acounts?|accnt|acct|acc|a/c|ids?|login(?:\s+id)?|profile|khata|khate|akaunt|ekaunt"
+    r"|e-?mail|mail\s*id|g-?mail|yahoo|outlook|hotmail|facebook|fb|instagram|insta|whats\s*app|twitter|linkedin|telegram"
+    r"|snapchat|upi|paytm|phone\s*pe|gpay|google\s+pay|net\s*banking|wallet|phone|mobile|laptop|computer|pc|system|server"
+    r"|website|site|device)\b"
+    r"|खाता|खाते|अकाउंट|एकाउंट|अकॉउंट|आईडी|आइडी|प्रोफ़?ाइल|ईमेल|जीमेल|फ़?ेसबुक|इंस्टाग्राम|व्हाट्स\s?[एऐ]प|फ़?ोन|मोबाइल|लैपटॉप"
+    r"|कंप्यूटर|वेबसाइट|লগইন|অ্যাকাউন্ট|একাউন্ট|এ্যাকাউন্ট|আইডি|প্রোফাইল|ইমেইল|ইমেল|জিমেইল|ফেসবুক|ইনস্টাগ্রাম"
+    r"|হোয়াটসঅ্যাপ|ফোন|মোবাইল|ল্যাপটপ|কম্পিউটার|ওয়েবসাইট)"
 )
 # Taking an account over: hacked (and common misspellings), compromised, taken over, captured.
 COMPROMISE_TERM = (
@@ -28,8 +34,20 @@ COMPROMISE_TERM = (
     r"|हैक|हेक|कब्ज़?ा|हाईजैक|হ্যাক|হেক|দখল|নিয়ন্ত্রণ)"
 )
 RANSOMWARE = r"(?:\bransome?[\s-]?w[ae]re?s?\b|र[ैे](?:ं|न|ंन)्?सम\s?वे[यअ]र|(?:র\u200d?্যা|রে|রা)ন্?সা?মওয়(?:্যা|া)র)"
+# The writer says they themselves were hacked, without naming an account: "I think I have been hacked".
+SELF_HACKED = (
+    r"(?:\b(?:i|we)(?:'ve|'m|\s+have|\s+had|\s+am|\s+was|\s+were|\s+got|\s+think\s+(?:i|we)(?:'ve|\s+have|\s+was|\s+got)?)+"
+    r"(?:\s+been|\s+just)*\s+(?:hacked|compromised)\b"
+    r"|\b(?:main|mai|mein|hum|mujhe|hume|humein|ami|amra|amake|amader)\s+(?:bhi\s+|ke\s+)?(?:hack|hak)\s*(?:ho|hoy|hoi|kar|kor)\w*"
+    r"|(?:मैं|मुझे|हम|हमें)\s+(?:भी\s+)?हैक|(?:আমি|আমাকে|আমরা|আমাদের(?:কে)?)\s+হ্যাক)"
+)
+# Someone got into an account without permission, described without the word "hacked".
+UNAUTHORISED = r"(?:\bunauthori[sz]ed\s+(?:login|log[\s-]?in|access|sign[\s-]?in)\b|अनधिकृत\s+(?:लॉगिन|पहुंच|एक्सेस)|অননুমোদিত\s+(?:লগইন|প্রবেশ|অ্যাক্সেস))"
+# A clause may contain "!" or "?" ("hacked!! my email account"), so only a full stop, danda or new line ends it.
+GAP = r"[^.\n।]"
 INCIDENT = _pattern(
-    rf"{ACCOUNT_TERM}[^.!?\n।]{{0,30}}{COMPROMISE_TERM}|{COMPROMISE_TERM}[^.!?\n।]{{0,30}}{ACCOUNT_TERM}|{RANSOMWARE}"
+    rf"{ACCOUNT_TERM}{GAP}{{0,30}}{COMPROMISE_TERM}|{COMPROMISE_TERM}{GAP}{{0,30}}{ACCOUNT_TERM}|{RANSOMWARE}|{SELF_HACKED}"
+    rf"|{UNAUTHORISED}{GAP}{{0,40}}{ACCOUNT_TERM}|{ACCOUNT_TERM}{GAP}{{0,40}}{UNAUTHORISED}"
 )
 # Someone else changed the password or recovery details, described without the word "hacked".
 SOMEONE = r"(?:\b(?:someone|somebody|kisi\s*ne|koi\s+aur|onno\s+keu|keu|hacker)\b|किसी\s*ने|कोई\s+और|हैकर|কেউ|হ্যাকার)"
@@ -42,8 +60,10 @@ CHANGED = (
 SOMEONE_ELSE = r"(?:\b(?:some(?:one|body)\s+else|koi\s+aur|kisi\s+aur|onno\s+keu|stranger)\b|कोई\s+और|किसी\s+और|অন্য\s+কেউ|অপরিচিত\s+কেউ)"
 USING = r"(?:\b(?:using|uses|logged\s+in(?:to)?|logging\s+in|login\s+(?:kar|kr|kor)\w*|use\s+(?:kar|kr|kor)\w*|chala\s+raha)\b|चला\s+रहा|लॉगिन\s+कर|লগইন\s+কর|ব্যবহার\s+কর|ঢুক)"
 TAKEOVER = _pattern(
-    rf"{SOMEONE}[^.!?\n।]{{0,80}}{CREDENTIAL}[^.!?\n।]{{0,40}}{CHANGED}|{SOMEONE}[^.!?\n।]{{0,80}}{CHANGED}[^.!?\n।]{{0,40}}{CREDENTIAL}"
-    rf"|{SOMEONE_ELSE}[^.!?\n।]{{0,40}}{USING}[^.!?\n।]{{0,40}}{ACCOUNT_TERM}|{SOMEONE_ELSE}[^.!?\n।]{{0,40}}{ACCOUNT_TERM}[^.!?\n।]{{0,40}}{USING}"
+    rf"{SOMEONE}{GAP}{{0,80}}{CREDENTIAL}{GAP}{{0,40}}{CHANGED}|{SOMEONE}{GAP}{{0,80}}{CHANGED}{GAP}{{0,40}}{CREDENTIAL}"
+    # The password comes first: "mera password kisi ne badal diya", "My password was changed by someone".
+    rf"|{CREDENTIAL}{GAP}{{0,40}}{SOMEONE}{GAP}{{0,40}}{CHANGED}|{CREDENTIAL}{GAP}{{0,40}}{CHANGED}{GAP}{{0,20}}\bby\s+{SOMEONE}"
+    rf"|{SOMEONE_ELSE}{GAP}{{0,40}}{USING}{GAP}{{0,40}}{ACCOUNT_TERM}|{SOMEONE_ELSE}{GAP}{{0,40}}{ACCOUNT_TERM}{GAP}{{0,40}}{USING}"
 )
 # Files encrypted together with a payment demand is ransomware even when the word itself is missing.
 ENCRYPTED = _pattern(r"\bencrypt\w*|\.lock(?:ed|bit)\b|\block\s*bit\b|एन्?क्रिप्ट|এনক্রিপ্ট")
@@ -84,7 +104,7 @@ def is_security_incident(subject: str, body: str) -> bool:
     text = unicodedata.normalize("NFKC", f"{subject}\n{body}")
     reported = any(
         (INCIDENT.search(clause) or TAKEOVER.search(clause)) and not EDUCATIONAL.search(clause) and not DENIAL.search(clause)
-        for clause in re.split(r"[.!?\n।]+", text)
+        for clause in re.split(r"[.\n।]+", text)
     )
     if not reported and not (ENCRYPTED.search(text) and RANSOM_DEMAND.search(text)):
         return False
