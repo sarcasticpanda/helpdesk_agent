@@ -52,4 +52,24 @@ def writing_form(language: str | None, script: str | None) -> str:
     return "Language uncertain"
 
 
-TEMPLATE_HELPERS = {"when": when, "ago": ago, "writing_form": writing_form, "utc_text": utc_text}
+def script_lang(text: str | None) -> str:
+    """``bn`` or ``hi`` when the text is written in Bengali or Devanagari letters, otherwise ``""``.
+
+    Customer text keeps its own ``lang`` so browsers and screen readers pick the right font and voice.
+    Hinglish and Banglish are written in Latin letters, so they return ``""`` and follow the page.
+    """
+    for character in text or "":
+        if "\u0980" <= character <= "\u09ff":
+            return "bn"
+        if "\u0900" <= character <= "\u097f":
+            return "hi"
+    return ""
+
+
+def text_attrs(text: str | None) -> Markup:
+    """`` dir="auto"`` plus ``lang`` when known, for any element that shows customer-written text."""
+    language = script_lang(text)
+    return Markup(' dir="auto" lang="{0}"').format(language) if language else Markup(' dir="auto"')
+
+
+TEMPLATE_HELPERS = {"when": when, "ago": ago, "writing_form": writing_form, "utc_text": utc_text, "text_attrs": text_attrs}
