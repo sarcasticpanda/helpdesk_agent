@@ -1,15 +1,15 @@
 {% extends 'base.html' %}
 {% block title %}{{ customer_copy.error_title if customer_copy is defined else 'Unable to open this page' }} · Deskline{% endblock %}
 {% block content %}
-<section class="surface narrow">
+<section class="surface error-panel" aria-labelledby="error-title">
     {% if customer_copy is defined %}
-    <h1>{{ customer_copy.error_title }}</h1>
-    <p dir="auto">{{ error }}</p>
-    <a class="button primary" href="/?lang={{ customer_language }}">{{ customer_copy.error_back }}</a>
-    {% else %}
-    <h1>Unable to open this page</h1>
+    <h1 id="error-title">{{ customer_copy.error_title }}</h1>
     <p>{{ error }}</p>
-    <a class="button primary" href="{{ '/staff/queues' if request.state.staff else '/' }}">{{ 'Back to queues' if request.state.staff else 'Go to support' }}</a>
+    <div class="page-actions"><a class="button primary" href="/?lang={{ customer_language }}">{{ customer_copy.error_back }}</a></div>
+    {% else %}
+    <h1 id="error-title">Unable to open this page</h1>
+    <p>{{ error }}</p>
+    <div class="page-actions"><a class="button primary" href="{{ '/staff/queues' if request.state.staff else '/' }}">{{ 'Back to queues' if request.state.staff else 'Go to support' }}</a></div>
     {% endif %}
 </section>
 {% endblock %}

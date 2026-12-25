@@ -156,12 +156,24 @@ def set_threshold(db, threshold: float) -> str:
     return f"Confidence threshold set to {threshold:.2f}"
 
 
+class RuleError(Invalid):
+    """A rule form problem about one field, so the page can point at that field."""
+
+    def __init__(self, message: str, field: str | None = None):
+        super().__init__(message)
+        self.field = field
+
+
 def save_rule(db, rule_id: int | None, name: str, priority: int | None, enabled: bool, filters: dict, queue: str) -> str:
     name = " ".join(name.split())
-    if not name or len(name) > 70 or queue not in QUEUES or priority is None or not 0 <= priority <= 9999:
-        raise Invalid("Enter a rule name, priority between 0 and 9,999, and destination queue.")
+    if not name or len(name) > 70:
+        raise RuleError("Enter a rule name of up to 70 characters.", "name")
+    if priority is None or not 0 <= priority <= 9999:
+        raise RuleError("Enter a priority from 0 to 9,999.", "priority")
+    if queue not in QUEUES:
+        raise RuleError("Choose a destination queue. It is the team that gets the matching tickets.", "queue")
     if set(filters) != set(MATCH_FIELDS) or any(value and value not in LABELS[key] for key, value in filters.items()):
-        raise Invalid("Choose a valid condition for each field.")
+        raise RuleError("Choose a valid condition for each field.")
     values = (name, priority, int(enabled), *(filters[key] for key in MATCH_FIELDS), queue)
     if rule_id:
         updated = db.execute(

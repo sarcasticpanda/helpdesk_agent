@@ -2,20 +2,26 @@
 {% block title %}Notifications · Deskline{% endblock %}
 {% block content %}
 <div class="narrow">
-    <div class="page-heading"><div><h1>Notifications</h1><p class="muted">Transfers, assignments, shared tickets, and approval requests for you and your teams.</p></div>
-    {% if unread %}<form method="post" action="/staff/notifications/read"><input type="hidden" name="csrf" value="{{ request.state.csrf }}"><button class="button secondary">Mark all as read</button></form>{% endif %}</div>
+    <div class="page-heading">
+        <div><h1>Notifications</h1><p class="muted">Updates on tickets for you and your teams.</p></div>
+        {% if unread %}<div class="page-actions"><form method="post" action="/staff/notifications/read"><input type="hidden" name="csrf" value="{{ request.state.csrf }}"><button class="button secondary">Mark all as read</button></form></div>{% endif %}
+    </div>
     {% if items %}
+    <p class="muted small notification-count">{% if unread %}{{ unread }} unread, shown first.{% else %}You’re all caught up. Older notifications stay here for reference.{% endif %}</p>
     <ul class="surface notification-list">
         {% for item in items %}
         <li class="{{ 'unread' if not item.read_at }}">
-            {% if not item.read_at %}<span class="visually-hidden">Unread: </span>{% endif %}
-            <p dir="auto">{{ item.body }}</p>
-            <span class="muted small"><time datetime="{{ item.created_at }}">{{ timestamp(item.created_at) }}</time>{% if item.reference %} · <a href="/staff/tickets/{{ item.reference }}">Open {{ item.reference }}</a>{% endif %}</span>
+            <div class="notification-head">
+                {% if item.reference %}<a class="notification-ticket" href="/staff/tickets/{{ item.reference }}"><span class="reference">{{ item.reference }}</span> <span class="notification-subject"{{ text_attrs(item.subject) }}>{{ item.subject }}</span></a>{% endif %}
+                {% if not item.read_at %}<span class="tag">New</span>{% endif %}
+            </div>
+            <p{{ text_attrs(item.body) }}>{{ item.body }}</p>
+            <span class="muted small">{{ when(item.created_at) }}</span>
         </li>
         {% endfor %}
     </ul>
     {% else %}
-    <div class="surface empty-state"><h2>You’re all caught up</h2><p class="muted">You’ll be notified when a ticket is assigned to you, transferred or shared with your team, or needs your team’s approval.</p></div>
+    <div class="surface empty-state"><h2>You’re all caught up.</h2><p>Nothing needs your attention right now. Assignments, transfers, shared tickets, approval requests, urgent tickets, and customer replies show up here.</p></div>
     {% endif %}
 </div>
 {% endblock %}

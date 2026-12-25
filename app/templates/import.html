@@ -2,24 +2,56 @@
 {% block title %}Import tickets · Deskline{% endblock %}
 {% block content %}
 <div class="narrow">
-    <div class="page-heading"><div><h1>Import tickets</h1><p class="muted">Upload a JSON file or paste a batch of up to 100 messages.</p></div></div>
-    {% include '_error.html' %}
+    <div class="page-heading"><div><h1>Import tickets</h1><p class="muted">Add up to 100 emails or chat messages at once. Each row becomes a ticket and is routed like a new request.</p></div></div>
+    {% with error_id = 'import-error' %}{% include '_error.html' %}{% endwith %}
     <form class="surface fields" method="post" action="/staff/import" enctype="multipart/form-data">
         <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
-        <label>JSON file<input name="file" type="file" accept=".json,application/json"></label>
-        <label>JSON text<textarea name="payload" rows="7" spellcheck="false">{{ pasted }}</textarea></label>
-        <details><summary>See the expected format</summary><pre>{"messages": [{"message_id": "mail-001", "from": "customer@example.com", "subject": "Cannot sign in", "body": "My account is locked."}]}</pre></details>
+        <label>JSON file<input name="file" type="file" accept=".json,application/json"{% if error %} aria-describedby="import-error"{% endif %}></label>
+        <label>JSON text<textarea name="payload" rows="7" spellcheck="false" aria-describedby="{{ 'import-error ' if error }}payload-hint"{% if error %} aria-invalid="true"{% endif %}>{{ pasted }}</textarea><span class="hint" id="payload-hint">Choose a file or paste the JSON here. If you do both, the file is used.</span></label>
+        <details><summary>See the expected format</summary><p class="muted small">Each message needs from, subject, and body. Add a message_id from your mail system: importing the same id again does not create a second ticket.</p><pre>{"messages": [{"message_id": "mail-001", "from": "customer@example.com", "subject": "Cannot sign in", "body": "My account is locked."}]}</pre></details>
         <div><button class="button primary">Import tickets</button></div>
     </form>
     {% if results %}
+    {% set failed = results|selectattr('error')|list|length %}
+    {% set repeated = results|selectattr('repeat')|list|length %}
+    {% set created = results|length - failed - repeated %}
     <section class="surface stacked" aria-labelledby="results-title">
-        <h2 id="results-title">Import results</h2>
-        <ul class="history">{% for result in results %}<li><strong>Row {{ result.row }}</strong>
-            {% if result.error %}<p>{{ result.error }}</p>
-            {% elif result.reference %}<p><a href="/staff/tickets/{{ result.reference }}">{{ result.reference }}</a> · {{ queues[result.queue] }} · {% if result.link %}<a href="{{ result.link }}">Private customer link</a>{% else %}Already imported{% endif %}</p>
-            {% elif result.repeat %}<p>Already imported.</p>
-            {% else %}<p>Routed to the {{ queues[result.queue] }} team.</p>{% endif %}
-        </li>{% endfor %}</ul>
+        <div class="section-heading">
+            <h2 id="results-title" tabindex="-1" autofocus>Import results</h2>
+            {% set counts = [(created, 'created'), (repeated, 'already imported'), (failed, 'with an error' if failed == 1 else 'with errors')]|selectattr('0')|map('join', ' ')|list %}
+            <p class="muted small">{{ results|length }} row{{ 's' if results|length != 1 }}: {{ counts|join(', ') }}.</p>
+        </div>
+        <table class="data-table import-results">
+            <thead><tr><th scope="col">Row</th><th scope="col">Result</th><th scope="col">Ticket</th><th scope="col">Team</th><th scope="col">Customer link</th></tr></thead>
+            <tbody>
+                {% for result in results %}
+                <tr>
+                    <th scope="row">{{ result.row }}</th>
+                    {% if result.error %}
+                    <td><span class="tag urgent">Error</span></td>
+                    <td colspan="3">{{ result.error }}</td>
+                    {% elif result.repeat and not result.reference %}
+                    <td><span class="tag muted-tag">Already imported</span></td>
+                    <td colspan="3" class="cell-muted">Already imported. The ticket is in a team you are not in.</td>
+                    {% elif result.repeat %}
+                    <td><span class="tag muted-tag">Already imported</span></td>
+                    <td><a href="/staff/tickets/{{ result.reference }}">{{ result.reference }}</a></td>
+                    <td>{{ queues[result.queue] }}</td>
+                    <td class="cell-muted">Shown only at the first import</td>
+                    {% elif result.reference %}
+                    <td><span class="tag">Created</span></td>
+                    <td><a href="/staff/tickets/{{ result.reference }}">{{ result.reference }}</a></td>
+                    <td>{{ queues[result.queue] }}</td>
+                    <td><a href="{{ result.link }}">Private customer link</a></td>
+                    {% else %}
+                    <td><span class="tag">Created</span></td>
+                    <td colspan="3" class="cell-muted">Routed to the {{ queues[result.queue] }} team. You are not in that team, so the ticket is not shown.</td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% if results|selectattr('link')|list %}<p class="muted small import-note">Send each customer their private link. It is shown only once, here.</p>{% endif %}
     </section>
     {% endif %}
 </div>

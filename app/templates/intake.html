@@ -1,23 +1,32 @@
 {% extends 'base.html' %}
 {% block title %}{{ customer_copy.form }} · Deskline{% endblock %}
 {% block content %}
-<div class="intake-grid">
+{% macro invalid(field) %}{% if customer_error and error_field == field %} aria-invalid="true" aria-describedby="intake-error"{% endif %}{% endmacro %}
+<div class="intake-grid intake-layout">
     <section class="intake-intro">
         <h1>{{ customer_copy.heading }}</h1>
         <p>{{ customer_copy.description }}</p>
         {% include '_language_picker.html' %}
-        <p class="small">{{ customer_copy.scripts }}</p>
+        <p class="small muted">{{ customer_copy.scripts }}</p>
     </section>
     <section class="surface intake-form" aria-labelledby="intake-title">
         <h2 id="intake-title">{{ customer_copy.form }}</h2>
-        {% if customer_error %}<p class="notice error" role="alert">{{ customer_error }}</p>{% endif %}
+        {% if customer_error %}<p class="notice error" id="intake-error" role="alert" tabindex="-1" autofocus>{{ customer_error }}</p>{% endif %}
         <form class="fields" method="post" action="/tickets?lang={{ customer_language }}">
             <input type="hidden" name="ui_language" value="{{ chosen_language|default('') }}">
-            <label>{{ customer_copy.email }}<input name="email" type="email" autocomplete="email" maxlength="254" value="{{ fields.email|default('') }}" required></label>
-            <label>{{ customer_copy.subject }}<input name="subject" maxlength="160" value="{{ fields.subject|default('') }}" dir="auto" required></label>
-            <label>{{ customer_copy.message }}<textarea name="body" rows="6" maxlength="6000" dir="auto" required>{{ fields.body|default('') }}</textarea></label>
-            <div class="form-action"><button class="button primary">{{ customer_copy.submit }}</button><span class="muted small">{{ customer_copy.receipt_hint }}</span></div>
+            <label>{{ customer_copy.email }}<input name="email" type="email" autocomplete="email" maxlength="254" value="{{ fields.email|default('') }}" required{{ invalid('email') }}></label>
+            <label>{{ customer_copy.subject }}<input name="subject" maxlength="160" value="{{ fields.subject|default('') }}"{{ text_attrs(fields.subject|default('')) }} required{{ invalid('subject') }}></label>
+            <label>{{ customer_copy.message }}<textarea name="body" rows="6" maxlength="6000"{{ text_attrs(fields.body|default('')) }} required{{ invalid('body') }}>{{ fields.body|default('') }}</textarea></label>
+            <div class="form-foot"><button class="button primary">{{ customer_copy.submit }}</button><p class="muted small">{{ customer_copy.receipt_hint }}</p></div>
         </form>
+    </section>
+    <section class="intake-steps" aria-labelledby="next-title">
+        <h2 id="next-title">{{ customer_copy.next_title }}</h2>
+        <ol class="next-steps">
+            <li>{{ customer_copy.next_link }}</li>
+            <li>{{ customer_copy.next_reply }}</li>
+            <li>{{ customer_copy.next_private }}</li>
+        </ol>
     </section>
 </div>
 {% endblock %}

@@ -1,6 +1,7 @@
 LANGUAGE_OPTIONS = {"en": "English", "hi": "हिंदी", "bn": "বাংলা"}
 
-# Wording reviewed on 17 Dec by English–Hindi, Hindi–Bangla and Bangla–English testers (see docs/LANGUAGE_REVIEW.md).
+# Wording reviewed on 17 Dec by English to Hindi, Hindi to Bangla and Bangla to English testers (see docs/LANGUAGE_REVIEW.md).
+# The next_* and link_title and status entries were added on 25 Dec and still need that human review.
 COPY = {
     "en": {
         "error_title": "That didn’t work", "error_back": "Go to support",
@@ -24,6 +25,10 @@ COPY = {
         "open": "Received", "in_progress": "In progress", "waiting": "Waiting for you", "resolved": "Resolved",
         "error_email": "Enter a valid email address.", "error_subject": "Enter a subject (up to 160 characters).",
         "error_message": "Tell us what happened (up to 6,000 characters).", "error_reload": "Refresh the page and try again.",
+        "next_title": "What happens next", "next_link": "You get a private link to this ticket.",
+        "next_reply": "The right team reads your message and replies on that page.",
+        "next_private": "Don’t share the link. Anyone who has it can read your ticket.",
+        "link_title": "Your private link", "status": "Status",
     },
     "hi": {
         "error_title": "यह नहीं हो सका", "error_back": "सहायता पेज पर जाएँ",
@@ -47,6 +52,10 @@ COPY = {
         "open": "दर्ज हो गया", "in_progress": "काम जारी है", "waiting": "आपके जवाब का इंतज़ार है", "resolved": "हल हो गया",
         "error_email": "सही ईमेल पता लिखें।", "error_subject": "विषय लिखें (ज़्यादा से ज़्यादा 160 अक्षर)।",
         "error_message": "अपनी समस्या लिखें (ज़्यादा से ज़्यादा 6,000 अक्षर)।", "error_reload": "पेज रीफ़्रेश करके दोबारा कोशिश करें।",
+        "next_title": "आगे क्या होगा", "next_link": "आपको इस टिकट का एक निजी लिंक मिलेगा।",
+        "next_reply": "सही टीम आपका संदेश पढ़कर उसी पेज पर जवाब देगी।",
+        "next_private": "यह लिंक किसी के साथ शेयर न करें। जिसके पास यह लिंक होगा, वह आपका टिकट पढ़ सकता है।",
+        "link_title": "आपका निजी लिंक", "status": "स्थिति",
     },
     "bn": {
         "error_title": "এটা করা যায়নি", "error_back": "সহায়তা পেজে যান",
@@ -70,6 +79,10 @@ COPY = {
         "open": "জমা হয়েছে", "in_progress": "কাজ চলছে", "waiting": "আপনার উত্তরের অপেক্ষায়", "resolved": "সমাধান হয়েছে",
         "error_email": "সঠিক ইমেইল ঠিকানা লিখুন।", "error_subject": "বিষয় লিখুন (সর্বোচ্চ ১৬০ অক্ষর)।",
         "error_message": "আপনার সমস্যাটা লিখুন (সর্বোচ্চ ৬,০০০ অক্ষর)।", "error_reload": "আবার চেষ্টা করার আগে পেজটি রিলোড করুন।",
+        "next_title": "এরপর কী হবে", "next_link": "আপনি এই টিকিটের একটি ব্যক্তিগত লিংক পাবেন।",
+        "next_reply": "সঠিক টিম আপনার বার্তা পড়ে ওই পেজেই উত্তর দেবে।",
+        "next_private": "লিংকটি কারও সাথে শেয়ার করবেন না। যার কাছে এই লিংক থাকবে, সে আপনার টিকিট দেখতে পারবে।",
+        "link_title": "আপনার ব্যক্তিগত লিংক", "status": "অবস্থা",
     },
 }
 
