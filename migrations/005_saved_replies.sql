@@ -90,23 +90,23 @@ If it still crashes, please tell us your phone model, its Android or iOS version
 ('App keeps crashing', 'ऐप बार-बार बंद होने से हुई परेशानी के लिए माफ़ी चाहते हैं। कृपया पहले ये करके देखें:
 1. Play Store या App Store से ऐप को लेटेस्ट वर्ज़न पर अपडेट करें।
 2. फ़ोन रीस्टार्ट करें और ऐप फिर से खोलें।
-अगर इसके बाद भी ऐप बंद हो जाए, तो यहाँ बताएँ कि आपका फ़ोन कौन-सा है, उसमें Android या iOS का कौन-सा वर्ज़न है, ऐप का वर्ज़न क्या है, और ऐप बंद होते समय आप क्या कर रहे थे। स्क्रीनशॉट या स्क्रीन रिकॉर्डिंग हो तो वह भी भेज दें।', 'hi', 'devanagari', 'technical'),
+अगर इसके बाद भी ऐप बंद हो जाए, तो यहाँ बताएँ कि आपके फ़ोन का मॉडल क्या है, उसमें Android या iOS का कौन-सा वर्ज़न है, ऐप का वर्ज़न क्या है, और ऐप बंद होते समय आप क्या कर रहे थे। स्क्रीनशॉट या स्क्रीन रिकॉर्डिंग हो तो वह भी भेज दें।', 'hi', 'devanagari', 'technical'),
 
 -- Hinglish: Hindi in Latin letters ----------------------------------------
-('Ask for missing details', 'Humse contact karne ke liye thank you, aur aapko hui pareshani ke liye sorry. Is maamle ko theek se dekhne ke liye humein kuch aur details chahiye:
+('Ask for missing details', 'Humse contact karne ke liye thank you, aur aapko hui pareshani ke liye hum maafi chahte hain. Is maamle ko theek se dekhne ke liye humein kuch aur details chahiye:
 1. Order ya transaction number, agar baat kisi order ya payment ki hai
 2. Problem ya error message ka screenshot
 3. Ye kis date ko aur lagbhag kitne baje hua
 Ye details milne ke baad hamari team check karke yahin reply karegi.', 'hi', 'latin', NULL),
 
-('Double charge or refund check', 'Aapke paise do baar kat gaye, iske liye sorry. Jab tak hum check kar rahe hain, please dobara payment na karein.
+('Double charge or refund check', 'Aapke paise do baar kat gaye, iske liye hum maafi chahte hain. Jab tak hum check kar rahe hain, please dobara payment na karein.
 Check karne ke liye ye bhej dijiye:
 1. Dono payments ki transaction ID ya UTR number
 2. Payment ki date
 3. Aapka registered email ya phone number
 Bank statement ka screenshot bhejein to card ka poora number chhupa dein. Hamari billing team payment check karke aage ki jaankari yahin degi, aur agar refund banta hai to uska process bhi batayegi.', 'hi', 'latin', 'billing'),
 
-('Password reset steps', 'Sign in karne mein ho rahi dikkat ke liye sorry. Aap khud password reset kar sakte hain:
+('Password reset steps', 'Sign in karne mein ho rahi dikkat ke liye hum maafi chahte hain. Aap khud password reset kar sakte hain:
 1. Hamare official app ya website par sign in page kholiye.
 2. "Forgot password" par tap kijiye.
 3. Apna registered email ya phone number daaliye, phir jo link ya code aaye usse naya password banaiye.
@@ -118,10 +118,10 @@ Hamari team kabhi aapka password ya OTP nahi maangti, isliye inhe kisi ko na bat
 3. Apna OTP ya password kisi ko na batayein. Hamari team kabhi ye nahi maangti.
 Hamari security team is maamle ki jaanch kar rahi hai. Agar aap sign in nahi kar pa rahe hain, to yahan bataiye. Saath mein apna registered email ya phone number aur ye bhi bataiye ki gadbad pehli baar kab dikhi.', 'hi', 'latin', 'security'),
 
-('App keeps crashing', 'App baar baar band ho raha hai, iske liye sorry. Please pehle ye karke dekhiye:
+('App keeps crashing', 'App baar baar band ho raha hai, iske liye hum maafi chahte hain. Please pehle ye karke dekhiye:
 1. Play Store ya App Store se app ko latest version par update kijiye.
 2. Phone restart kijiye aur app phir se kholiye.
-Agar iske baad bhi app band ho jaye, to yahan bataiye ki aapka phone kaun sa hai, usmein Android ya iOS ka kaun sa version hai, app ka version kya hai, aur app band hote waqt aap kya kar rahe the. Screenshot ya screen recording ho to woh bhi bhej dijiye.', 'hi', 'latin', 'technical'),
+Agar iske baad bhi app band ho jaye, to yahan bataiye ki aapke phone ka model kya hai, usmein Android ya iOS ka kaun sa version hai, app ka version kya hai, aur app band hote waqt aap kya kar rahe the. Screenshot ya screen recording ho to woh bhi bhej dijiye.', 'hi', 'latin', 'technical'),
 
 -- Bangla in Bengali script ------------------------------------------------
 ('Ask for missing details', 'আমাদের সঙ্গে যোগাযোগ করার জন্য ধন্যবাদ, আর আপনার অসুবিধার জন্য আমরা দুঃখিত। বিষয়টা ঠিকভাবে দেখার জন্য আমাদের আরও কিছু তথ্য দরকার:
@@ -152,7 +152,7 @@ Agar iske baad bhi app band ho jaye, to yahan bataiye ki aapka phone kaun sa hai
 ('App keeps crashing', 'অ্যাপ বারবার বন্ধ হয়ে যাচ্ছে, এর জন্য আমরা দুঃখিত। দয়া করে আগে এগুলো করে দেখুন:
 ১. Play Store বা App Store থেকে অ্যাপটা লেটেস্ট ভার্সনে আপডেট করুন।
 ২. ফোন রিস্টার্ট করে অ্যাপটা আবার খুলুন।
-তারপরেও অ্যাপ বন্ধ হয়ে গেলে এখানে জানান আপনার ফোনের মডেল কী, Android বা iOS কোন ভার্সন, অ্যাপের ভার্সন কত, আর অ্যাপ বন্ধ হওয়ার সময় আপনি কী করছিলেন। স্ক্রিনশট বা স্ক্রিন রেকর্ডিং থাকলে সেটাও পাঠান।', 'bn', 'bengali', 'technical'),
+তারপরেও অ্যাপ বন্ধ হয়ে গেলে এখানে জানান আপনার ফোনের মডেল কী, Android বা iOS-এর কোন ভার্সন চলছে, অ্যাপের ভার্সন কত, আর অ্যাপ বন্ধ হওয়ার সময় আপনি কী করছিলেন। স্ক্রিনশট বা স্ক্রিন রেকর্ডিং থাকলে সেটাও পাঠান।', 'bn', 'bengali', 'technical'),
 
 -- Banglish: Bangla in Latin letters ---------------------------------------
 ('Ask for missing details', 'Amader sathe jogajog korar jonno dhonnobad, ar apnar oshubidhar jonno amra dukkhito. Bishoyta thik vabe dekhar jonno amader aro kichu details dorkar:
@@ -183,6 +183,6 @@ Amader security team bishoyta khotiye dekhche. Sign in korte na parle ekhane jan
 ('App keeps crashing', 'App barbar bondho hoye jacche, er jonno amra dukkhito. Doya kore age egulo kore dekhun:
 1. Play Store ba App Store theke app ta latest version e update korun.
 2. Phone restart kore app ta abar khulun.
-Tarporeo app bondho hoye gele ekhane janan apnar phone er model ki, Android ba iOS er kon version, app er version koto, ar app bondho howar shomoy apni ki korchilen. Screenshot ba screen recording thakle seta o pathan.', 'bn', 'latin', 'technical')
+Tarporeo app bondho hoye gele ekhane janan apnar phone er model ki, Android ba iOS er kon version cholche, app er version koto, ar app bondho howar shomoy apni ki korchilen. Screenshot ba screen recording thakle seta o pathan.', 'bn', 'latin', 'technical')
 
 ) AS starter;
