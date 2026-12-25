@@ -8,8 +8,10 @@
     <link rel="stylesheet" href="/static/main.css">
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     <script src="/static/local-time.js" defer></script>
+    {% set staff_view = request.state.staff and customer_copy is not defined %}
+    {% if staff_view %}<script src="/static/staff.js" defer></script>{% endif %}
 </head>
-<body>
+<body{% if staff_view %} class="staff-ui"{% endif %}>
     <a class="skip" href="#main">{{ customer_copy.skip if customer_copy is defined else 'Skip to content' }}</a>
     <header class="masthead">
         <nav class="shell navigation" aria-label="{{ customer_copy.nav if customer_copy is defined else 'Main navigation' }}">
