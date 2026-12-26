@@ -63,6 +63,7 @@
             {% if request.url.path == '/staff/sign-in' %}
                 <a class="nav-button" href="/">Request support</a>
             {% else %}
+                {% if customer_copy is defined and not request.url.path.startswith('/my-tickets') %}<a class="nav-button" href="/my-tickets?lang={{ customer_language }}">{{ icon('user-circle') }}{{ customer_copy.my_title }}</a>{% endif %}
                 <a class="nav-button{{ ' quiet-link' if customer_copy is defined }}" href="{{ '/staff/queues' if request.state.staff else '/staff/sign-in' }}">{{ customer_copy.staff if customer_copy is defined else 'Staff sign-in' }}</a>
             {% endif %}
             </div>

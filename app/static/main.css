@@ -221,13 +221,13 @@ code, pre, kbd { font-family: var(--mono); }
 
 /* Public shell: a light top bar ----------------------------------------- */
 .topbar { background: color-mix(in srgb, var(--surface) 88%, transparent); border-bottom: 1px solid var(--line); }
-.navigation { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.75rem; }
+.navigation { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 3.25rem; }
 .topbar-links { display: flex; align-items: center; gap: .5rem; }
 .nav-button { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.25rem; padding: .375rem .8rem; border: 1px solid var(--line-strong); border-radius: var(--r-control); background: var(--surface); color: var(--ink); font-size: .875rem; font-weight: 500; text-decoration: none; white-space: nowrap; box-shadow: var(--shadow); }
 .nav-button:hover { background: var(--surface-hover); }
 .nav-button.quiet-link { border-color: transparent; background: transparent; box-shadow: none; color: var(--ink-muted); font-weight: 500; }
 .nav-button.quiet-link:hover { color: var(--ink); background: var(--surface-hover); }
-.public-ui .main { padding-block: clamp(1.75rem, 5vw, 3.5rem) 4rem; }
+.public-ui .main { padding-block: clamp(1rem, 2.5vw, 1.75rem) 3rem; }
 
 /* Surfaces -------------------------------------------------------------- */
 .surface { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: clamp(1rem, 2.4vw, 1.375rem); box-shadow: var(--shadow); }
@@ -331,16 +331,18 @@ fieldset { min-width: 0; }
 .sla-text.sla-at_risk::before { background: transparent; border: 2px solid currentColor; }
 
 /* Customer intake ------------------------------------------------------- */
-.intake-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(1.5rem, 6vw, 5rem); align-items: center; padding-block: clamp(.5rem, 3vw, 2rem); }
+.intake-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: clamp(1.5rem, 6vw, 5rem); align-items: center; padding-block: 0; }
 .intake-intro { display: grid; gap: 1rem; }
-.intake-intro h1 { font-size: clamp(2.25rem, 5vw, 3.5rem); line-height: 1.05; font-weight: 600; max-width: 13ch; }
+.intake-intro h1 { font-size: clamp(2rem, 4.2vw, 3rem); line-height: 1.05; font-weight: 600; max-width: 13ch; }
 .intake-intro h1:lang(en) { letter-spacing: -.04em; }
 .intake-intro > p { max-width: 36ch; color: var(--ink-muted); font-size: 1.0625rem; }
 .next-steps { display: grid; gap: .65rem; margin: .4rem 0 0; padding: 0; list-style: none; max-width: 36ch; counter-reset: step; }
 .next-steps li { display: grid; grid-template-columns: 1.625rem 1fr; gap: .7rem; align-items: start; color: var(--ink-muted); font-size: .9375rem; counter-increment: step; }
 .next-steps li::before { content: counter(step); display: grid; place-items: center; width: 1.625rem; height: 1.625rem; border-radius: 50%; background: var(--surface); border: 1px solid var(--line-strong); color: var(--ink); font-size: .75rem; font-weight: 600; line-height: 1; box-shadow: var(--shadow); }
-.intake-form { padding: clamp(1.25rem, 4vw, 2rem); box-shadow: var(--shadow-raised); border-radius: 14px; }
-.intake-form h2 { font-size: 1.125rem; margin-bottom: 1.125rem; }
+.intake-form { padding: clamp(1.125rem, 2.5vw, 1.5rem); box-shadow: var(--shadow-raised); border-radius: 14px; }
+.intake-form h2 { font-size: 1.125rem; margin-bottom: .75rem; }
+.intake-form .fields { gap: .75rem; }
+.intake-form textarea { height: 8.5rem; }
 .form-foot { display: grid; gap: .6rem; justify-items: start; }
 .language-picker { display: inline-flex; flex-wrap: wrap; gap: 2px; width: fit-content; padding: 3px; border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface-sunken); }
 .language-picker a { display: inline-flex; align-items: center; min-height: 2.125rem; padding: .25rem .8rem; border-radius: 6px; color: var(--ink-muted); font-size: .9rem; font-weight: 500; text-decoration: none; }
@@ -698,7 +700,7 @@ h2[tabindex="-1"]:focus { outline: none; }
 .section-heading + .muted.small { margin-top: .3rem; }
 
 /* Intake: "What happens next" sits under the intro on wide screens and after the form on a phone. */
-.intake-layout { grid-template-areas: "intro form" "steps form"; row-gap: 1.75rem; }
+.intake-layout { grid-template-areas: "intro form" "steps form"; row-gap: 1.25rem; }
 .intake-layout > .intake-intro { grid-area: intro; align-self: end; }
 .intake-layout > .intake-form { grid-area: form; }
 .intake-layout > .intake-steps { grid-area: steps; align-self: start; }
