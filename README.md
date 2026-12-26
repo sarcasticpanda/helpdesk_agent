@@ -1,5 +1,51 @@
 # Deskline multilingual helpdesk
 
+<p align="center"><img src="docs/images/deskline-banner.png" alt="Deskline 1.2.0: a Hindi, Bangla and English helpdesk with automatic routing" width="860"></p>
+
+<p align="center"><b>Built by Saubhagya Kashyap for the Cehpoint assessment: AI Engineering Intern (LLM Agents and Tool Use).</b><br>
+A helpdesk that reads Hindi, Bangla and English, including Hinglish and Banglish, and sends every ticket to the right team on its own.</p>
+
+## Demo video
+
+A 6 minute walkthrough: install, a customer reporting a hacked account in Hinglish, the Security team replying, a JSON import in three languages, a reroute, reports and the admin pages.
+
+[![Open the demo video](docs/images/ticket-security-urgent.jpg)](https://drive.google.com/drive/folders/1RSrt5cdZyEs8P0CtLrDqS61xXcyXpHEn?usp=sharing)
+
+## Why it stands out
+
+1. **It understands how people really type.** Language detection is 600 out of 600 on the sample tickets, across English, Hindi, Bangla, Hinglish and Banglish. A general language library scores 0 out of 120 on Hinglish and on Banglish, because the words are written in English letters.
+2. **Emergencies jump the queue.** A hacked account or ransomware report is marked Urgent and sent to the Security team with a 15 minute first-reply timer, in any of the five writing forms.
+3. **It knows when it is unsure.** Tickets the model is not confident about go to Triage for a person to decide, instead of landing with the wrong team. The thresholds were tuned on validation data.
+4. **People stay in charge.** The AI drafts a reply in the customer's own language and writing form, using Ollama or a hosted model with fallbacks. An agent edits it, and nothing is ever sent automatically.
+5. **Every correction teaches the reports.** When an agent moves a ticket to another team, the reason is saved in the ticket history and counted in the routing accuracy report.
+6. **A full product, not a script.** Customer portal in three languages with a guided chat and a private ticket link, staff queues with SLA counts, internal notes, saved replies, cross-team sharing and approvals, an email outbox, API keys and signed webhooks.
+7. **Built to be checked.** One command installs it in about a minute. It ships with the 600 labelled tickets, a per-language accuracy report and an automated test suite. The pages were checked with axe: 0 accessibility violations in light and dark mode.
+
+## Screenshots
+
+| | |
+| --- | --- |
+| <img src="docs/images/customer-portal.jpg" alt="Customer support page with the guided chat" width="420"><br>**Customer page.** A guided chat asks for the problem, a subject and an email. No account needed. | <img src="docs/images/customer-portal-hindi.jpg" alt="The customer page in Hindi" width="420"><br>**In Hindi and Bangla too.** The whole page switches language with one click. |
+| <img src="docs/images/ticket-security-urgent.jpg" alt="An urgent Hinglish security ticket with a reply and an internal note" width="420"><br>**Urgent security ticket.** Detected as Hinglish, classified as a security incident, routed to Security, with the model's confidence. | <img src="docs/images/queues.jpg" alt="Staff queues with SLA counts" width="420"><br>**Queues.** Overdue first replies, replies due soon, unassigned tickets and customers who wrote again. |
+| <img src="docs/images/ticket-history-reroute.jpg" alt="Ticket history showing a reroute with its reason" width="420"><br>**History of every change.** A reroute from Triage to Account, who made it and why. | <img src="docs/images/reports.jpg" alt="Reports page" width="420"><br>**Reports.** Volume by writing form and category, response times and routing accuracy. |
+| <img src="docs/images/import.jpg" alt="Import page for JSON tickets" width="420"><br>**Import.** Bring in emails as JSON. Each one is classified and routed. | <img src="docs/images/routing.jpg" alt="Routing rules page" width="420"><br>**Routing rules.** Admins edit the rules and the confidence below which tickets go to Triage. |
+| <img src="docs/images/outbox.jpg" alt="Email outbox" width="420"><br>**Outbox.** Every email the helpdesk writes to customers. | <img src="docs/images/queues-dark.jpg" alt="Queues in dark mode" width="420"><br>**Dark mode.** One click, for long shifts. |
+
+## Accuracy at a glance
+
+| Writing form | Tickets | Language | Category | Urgency |
+| --- | ---: | ---: | ---: | ---: |
+| English | 120 | 100% | 90.8% | 85.0% |
+| Hindi (Devanagari) | 120 | 100% | 89.2% | 83.3% |
+| Hinglish | 120 | 100% | 94.2% | 88.3% |
+| Bangla (Bengali script) | 120 | 100% | 93.3% | 85.0% |
+| Banglish | 120 | 100% | 92.5% | 86.7% |
+| **All** | **600** | **100%** | **92.0%** | **85.7%** |
+
+These are on the full sample. On held-out tickets the model never saw, language stays at 100%, category is 80.0% and urgency is 56.7%. Uncertain cases go to Triage instead of a wrong team. The full tables, including validation, held-out and a fresh set written without seeing the training data, are in [docs/ACCURACY.md](docs/ACCURACY.md).
+
+## About this project
+
 Deskline (package `cehpoint-helpdesk`) is a self-hosted helpdesk for English, Hindi, and Bangla, including Hinglish and Banglish. It accepts web and JSON tickets, routes them to team queues, and supports editable replies, internal notes, status changes, SLA tracking, routing reports, and cross-team sharing and approvals. This is the `1.2.0` release for the Cehpoint assessment. See the [changelog](CHANGELOG.md) for what changed in each release.
 
 ## What we are building
