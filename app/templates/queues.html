@@ -5,11 +5,12 @@
 {% macro query(changes={}) -%}
 ?{{ dict(filters, **changes)|dictsort|selectattr(1)|list|urlencode }}
 {%- endmacro %}
+{% set view_lines = {'mine': 'Tickets assigned to you.', 'unassigned': 'Tickets with no owner yet.' if staff.role == 'admin' else 'Tickets in your teams with no owner yet.', 'replied': 'Tickets where the customer wrote again after a reply.', 'shared': 'Tickets other teams shared with your teams.', 'approvals': 'Tickets where another team waits for your approval.'} %}
 {% set filtered = search or active_status or filters.writing or filters.urgency or filters.category or active_sla %}
 <div class="page-heading">
     <div>
         <h1>Queues</h1>
-        <p class="muted">{% if staff.role == 'admin' %}Every team’s tickets.{% else %}Tickets for the {{ staff.teams|length }} team{{ 's' if staff.teams|length != 1 }} you work in, and tickets shared with you.{% endif %}</p>
+        <p class="muted">{% if active_sla == 'overdue' %}Tickets whose first reply is overdue.{% elif active_sla == 'due_soon' %}Tickets whose first reply is due soon.{% elif active_view in view_lines %}{{ view_lines[active_view] }}{% elif active_queue %}The {{ team_queues.get(active_queue, active_queue) }} queue.{% elif staff.role == 'admin' %}Every team’s tickets.{% else %}Tickets for the {{ staff.teams|length }} team{{ 's' if staff.teams|length != 1 }} you work in, and tickets shared with you.{% endif %}</p>
     </div>
     <div class="page-actions">
         {% if can_take %}
@@ -64,7 +65,7 @@
             {% for key in ('queue', 'view', 'sla') %}{% if filters[key] %}<input type="hidden" name="{{ key }}" value="{{ filters[key] }}">{% endif %}{% endfor %}
             <label class="search-field">Search<input name="search" type="search" value="{{ search }}" placeholder="Ticket number, email or any text" aria-describedby="search-hint"></label>
             <span class="visually-hidden" id="search-hint">Searches the subject, every message, the ticket number and the customer’s email.</span>
-            <button type="button" class="button secondary filter-toggle" aria-controls="more-filters" aria-expanded="true" hidden>More filters</button>
+            <button type="button" class="button secondary filter-toggle" aria-controls="more-filters" aria-expanded="true" hidden>{{ icon('funnel') }}<span>More filters</span></button>
             <div class="filter-more" id="more-filters">
             <label>Status<select name="status"><option value="">Any status</option>{% for key, name in statuses.items() %}<option value="{{ key }}" {% if key == active_status %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
             <label>Written in<select name="writing"><option value="">Any language</option>{% for key, pair in writing_filters.items() %}<option value="{{ key }}" {% if key == filters.writing %}selected{% endif %}>{{ writing_form(pair[0], pair[1]) if pair[0] else 'Mixed or uncertain' }}</option>{% endfor %}</select></label>
@@ -131,11 +132,11 @@
         <div class="empty-state">
             <span class="empty-icon">{{ icon('funnel' if filtered else 'tray') }}</span>
             {% if filtered %}<h2>No tickets match these filters</h2><p><a href="/staff/queues{{ query({'search': '', 'status': '', 'writing': '', 'urgency': '', 'category': '', 'sla': '', 'page_no': ''}) }}">Clear filters</a> to see the whole list.</p>
-            {% elif active_view == 'mine' %}<h2>Nothing assigned to you</h2><p>{% if can_take %}Use Take next ticket, or open one from your team queues.{% else %}Tickets assigned to you will appear here.{% endif %}</p>
-            {% elif active_view == 'unassigned' %}<h2>Every ticket has an owner</h2><p>New tickets for your teams will appear here.</p>
-            {% elif active_view == 'replied' %}<h2>No customers are waiting on a follow-up</h2><p>When a customer writes again after a reply, the ticket appears here.</p>
-            {% elif active_view == 'approvals' %}<h2>No approvals waiting</h2><p>Requests from other teams will appear here.</p>
-            {% elif active_view == 'shared' %}<h2>Nothing shared with your teams</h2><p>Tickets other teams share with you appear here.</p>
+            {% elif active_view == 'mine' %}<h2>Nothing assigned to you</h2><p>{% if can_take %}Use Take next ticket, or open one from your team queues.{% else %}Tickets assigned to you will appear here.{% endif %}</p><p><a href="/staff/queues?view=unassigned">See unassigned tickets</a></p>
+            {% elif active_view == 'unassigned' %}<h2>Every ticket has an owner</h2><p>New tickets for your teams will appear here.</p><p><a href="/staff/queues">Go to your queues</a></p>
+            {% elif active_view == 'replied' %}<h2>No customers are waiting on a follow-up</h2><p>When a customer writes again after a reply, the ticket appears here.</p><p><a href="/staff/queues">Go to your queues</a></p>
+            {% elif active_view == 'approvals' %}<h2>No approvals waiting</h2><p>Requests from other teams will appear here.</p><p><a href="/staff/queues">Go to your queues</a></p>
+            {% elif active_view == 'shared' %}<h2>Nothing shared with your teams</h2><p>Tickets other teams share with you appear here.</p><p><a href="/staff/queues">Go to your queues</a></p>
             {% else %}<h2>No tickets here</h2><p>Choose another queue.</p>{% endif %}
         </div>
         {% endif %}

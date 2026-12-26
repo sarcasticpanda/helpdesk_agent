@@ -81,7 +81,7 @@
                 </div>
                 {% endif %}
                 <div class="composer-actions">
-                    <button class="button primary" data-send><span class="reply-only">Send reply</span><span class="note-only">Save note</span></button>
+                    <button class="button primary" data-send><span class="reply-only">{{ icon('paper-plane-tilt') }}</span><span class="note-only">{{ icon('note-pencil') }}</span><span class="reply-only">Send reply</span><span class="note-only">Save note</span></button>
                     {% if can_work %}
                     <label class="reply-only then-status"><span>and then</span>
                         <select name="then_status">
@@ -91,9 +91,10 @@
                         </select>
                     </label>
                     <span class="spacer"></span>
-                    <button class="button secondary reply-only" formaction="/staff/tickets/{{ ticket.reference }}/draft" formnovalidate>Generate draft</button>
+                    <button class="button secondary reply-only ai-button" formaction="/staff/tickets/{{ ticket.reference }}/draft" formnovalidate data-busy-label="Drafting a reply…" data-assistant="draft">{{ icon('sparkle') }}<span class="busy-text">Generate draft</span></button>
                     {% endif %}
                 </div>
+                <p class="assistant-status" data-assistant-status="draft" role="status" hidden><span class="assistant-mark">{{ icon('sparkle') }}</span><span>Reading the conversation and writing a draft{% if ticket.language in ('hi', 'bn') %} in {{ writing_form(ticket.language, ticket.script if ticket.script != 'mixed' else ('devanagari' if ticket.language == 'hi' else 'bengali')) }}{% endif %}. You can edit it before sending.</span></p>
                 <p class="hint kbd-hint"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> sends. What you type is kept in this browser until it is sent.</p>
             </form>
         </section>

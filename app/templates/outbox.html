@@ -41,6 +41,6 @@
 {% elif page_no > 1 %}
 <div class="surface empty-state"><h2>No more emails</h2><p><a href="/staff/outbox">Go to the newest emails</a></p></div>
 {% else %}
-<div class="surface empty-state"><h2>No emails yet</h2><p>When a customer sends a ticket, gets a reply, gets a new private link, or asks for a My tickets sign-in link, the email shows up here.</p></div>
+<div class="surface empty-state"><span class="empty-icon">{{ icon('envelope-simple') }}</span><h2>No emails yet</h2><p>When a customer sends a ticket, gets a reply, gets a new private link, or asks for a My tickets sign-in link, the email shows up here.</p></div>
 {% endif %}
 {% endblock %}

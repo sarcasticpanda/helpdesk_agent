@@ -72,26 +72,28 @@ if (box) {
     });
 }
 
-// Queues on a phone: fold the five list filters behind "More filters" when none of them is set,
-// so the first tickets fit on the first screen. Wider screens always show every filter, and the button hides.
+// Queues: fold the five list filters behind "More filters" unless one of them is set,
+// so the list starts near the top of the page. Without JavaScript every filter shows.
 const toggle = document.querySelector('.filter-toggle');
 if (toggle) {
     const form = toggle.form;
     const more = document.getElementById(toggle.getAttribute('aria-controls'));
     const isSet = [...more.querySelectorAll('select')].some((select) => select.selectedIndex > 0);  // first option means "any", or the usual sort
-    const phone = window.matchMedia('(max-width: 530px)');
     const show = (open) => {
         form.classList.toggle('collapsed', !open);
         toggle.setAttribute('aria-expanded', String(open));
-        toggle.textContent = open ? 'Fewer filters' : 'More filters';
+        toggle.lastChild.textContent = open ? 'Fewer filters' : 'More filters';
     };
-    const fit = () => {
-        toggle.hidden = !phone.matches;
-        show(!phone.matches || isSet);
-    };
-    fit();
-    phone.addEventListener('change', fit);
+    toggle.hidden = false;
+    show(isSet);
     toggle.addEventListener('click', () => show(toggle.getAttribute('aria-expanded') !== 'true'));
+}
+
+// On a phone the queue list scrolls sideways; bring the current one into view.
+const currentQueue = document.querySelector('.queue-nav [aria-current]');
+if (currentQueue) {
+    const nav = currentQueue.parentElement;
+    if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft = currentQueue.offsetLeft - nav.offsetLeft - 16;
 }
 
 // On a narrow screen the sidebar folds into a top bar with a Menu button. Without JavaScript it stays open.
@@ -147,4 +149,41 @@ if (scrollers.length) {
 document.addEventListener('submit', (event) => {
     const message = event.submitter && event.submitter.dataset.confirm;
     if (message && !window.confirm(message)) event.preventDefault();
+});
+
+// While a form is being sent, its button says so and a second click does nothing. The button is marked
+// aria-disabled rather than disabled, because a disabled button would drop its own name and value from the form.
+// After a short wait a spinner shows; the AI buttons show the assistant at work instead.
+document.addEventListener('submit', (event) => {
+    if (event.defaultPrevented) return;
+    const form = event.target;
+    if (form.method.toLowerCase() !== 'post') return;
+    if (form.dataset.busy) { event.preventDefault(); return; }
+    form.dataset.busy = 'true';
+    const button = event.submitter;
+    if (!button) return;
+    button.setAttribute('aria-disabled', 'true');
+    const label = button.querySelector('.busy-text');
+    window.setTimeout(() => {
+        if (!form.dataset.busy) return;
+        button.classList.add('is-busy');
+        if (label && button.dataset.busyLabel) {
+            label.dataset.idle = label.textContent;
+            label.textContent = button.dataset.busyLabel;
+        }
+        const status = button.dataset.assistant && document.querySelector(`[data-assistant-status="${button.dataset.assistant}"]`);
+        if (status) status.hidden = false;
+    }, 200);
+});
+// Coming back with the Back button shows the page as it was left, so undo the busy state.
+window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) return;
+    document.querySelectorAll('form[data-busy]').forEach((form) => delete form.dataset.busy);
+    document.querySelectorAll('.is-busy, [aria-disabled="true"]').forEach((button) => {
+        button.classList.remove('is-busy');
+        button.removeAttribute('aria-disabled');
+        const label = button.querySelector('.busy-text[data-idle]');
+        if (label) label.textContent = label.dataset.idle;
+    });
+    document.querySelectorAll('[data-assistant-status]').forEach((status) => { status.hidden = true; });
 });

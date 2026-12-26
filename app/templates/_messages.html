@@ -22,7 +22,7 @@
         {# Part of the message box's form, so translating keeps what the agent is writing. #}
         <div class="message-tools">
             <button class="button secondary small-button" form="composer" formaction="/staff/tickets/{{ ticket.reference }}/translate"
-                    formnovalidate name="message_id" value="{{ message.id }}">Show in English</button>
+                    formnovalidate name="message_id" value="{{ message.id }}" data-busy-label="Translating…">{{ icon('translate') }}<span class="busy-text">Show in English</span></button>
         </div>
         {% endif %}
         {% endif %}

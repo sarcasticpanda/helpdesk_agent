@@ -3,7 +3,7 @@
 {% macro bars(items, label) %}
 <ul class="bars" aria-label="{{ label }}">
     {% for item in items %}
-    <li><span>{{ item.label }}</span><svg class="bar-track" aria-hidden="true" focusable="false"><rect class="track" width="100%" height="100%" rx="3"></rect><rect width="{{ item.width }}%" height="100%" rx="3"></rect></svg><span class="value">{{ item.count }}<span class="visually-hidden"> {{ 'ticket' if item.count == 1 else 'tickets' }}</span></span></li>
+    <li{% if item.label.startswith('Mixed') or item.label.startswith('Uncertain') %} class="uncertain"{% endif %}><span>{{ item.label }}</span><svg class="bar-track" aria-hidden="true" focusable="false"><rect class="track" width="100%" height="100%" rx="2"></rect><rect width="{{ item.width }}%" height="100%" rx="2"></rect></svg><span class="value">{{ item.count }}<span class="visually-hidden"> {{ 'ticket' if item.count == 1 else 'tickets' }}</span></span></li>
     {% endfor %}
 </ul>
 {% endmacro %}
@@ -35,7 +35,7 @@
 <div class="report-grid">
     <section class="surface compact kpi"><h2>Tickets received</h2><p class="metric">{{ result.received }}</p><p class="muted small">{{ range_text }}</p></section>
     <section class="surface compact kpi"><h2>Open now</h2><p class="metric">{{ result.open }}</p><p class="muted small">Not resolved yet</p></section>
-    <section class="surface compact kpi"><h2>Overdue now</h2><p class="metric">{{ result.overdue }}</p><p class="muted small">Past the target with no first reply</p></section>
+    <section class="surface compact kpi{{ ' alert' if result.overdue }}"><h2>Overdue now</h2><p class="metric">{{ result.overdue }}</p><p class="muted small">Past the target with no first reply</p></section>
     <section class="surface compact kpi"><h2>First-response target met</h2>
         {% if response.decided %}<p class="metric">{{ response.met_pct }}%</p><p class="muted small">{{ response.met }} of {{ response.decided }} on time</p>
         {% else %}<p class="metric-empty">No replies yet</p><p class="muted small">Nothing has passed its target</p>{% endif %}
@@ -72,7 +72,7 @@
 </div>
 
 <section class="surface compact stacked" aria-labelledby="matrix-title">
-    <div class="section-heading"><h2 id="matrix-title">Writing form by category</h2><span class="hint">Darker blue means more tickets.</span></div>
+    <div class="section-heading"><h2 id="matrix-title">Writing form by category</h2><span class="hint">Stronger blue means more tickets.</span></div>
     <div class="table-scroll" tabindex="0" role="region" aria-labelledby="matrix-title">
         <table class="data-table report-matrix">
             <thead><tr><th scope="col">Writing form</th>{% for name in result.categories %}<th scope="col" class="num">{{ name }}</th>{% endfor %}<th scope="col" class="num">Total</th></tr></thead>

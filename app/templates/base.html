@@ -22,7 +22,7 @@
         <header class="sidebar">
             <div class="sidebar-head">
                 <a class="brand" href="/staff/queues"><span class="brand-mark" aria-hidden="true">D</span>Deskline</a>
-                <button class="menu-toggle" type="button" aria-controls="sidebar-body" aria-expanded="true" hidden>{{ icon('list') }}<span class="visually-hidden">Menu</span></button>
+                <button class="menu-toggle" type="button" aria-controls="sidebar-body" aria-expanded="true" hidden><span class="when-closed">{{ icon('list') }}</span><span class="when-open">{{ icon('x') }}</span><span class="visually-hidden">Menu</span></button>
             </div>
             <div class="sidebar-body" id="sidebar-body">
                 {% if not staff.must_change_password %}{# a temporary password only opens Account, so the other links would bounce back #}
