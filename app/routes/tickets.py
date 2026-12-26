@@ -17,6 +17,7 @@ from ..auth import digest
 from ..customer_copy import customer_link
 from ..drafts import TRANSLATION_SOURCE_CHARS, DraftError, draft_with_fallbacks, translate_with_fallbacks
 from ..errors import Forbidden, Invalid, NotFound
+from ..integrations import connection_name
 from ..labels import LABELS, LANGUAGES, QUEUES, STATUSES
 from ..replies import replies_for_ticket, reply_text
 from ..teams import (
@@ -233,6 +234,7 @@ def ticket_page(request: Request, reference: str, *, error=None, composer="", co
             roster=team_roster(db, ticket["queue"]),
             waiting_on=pending_approval_teams(db, ticket["id"]),
             saved_replies=replies_for_ticket(db, staff, ticket) if access == WORK else [],
+            came_through=connection_name(db, ticket["connection_id"]),
         )
     unavailable = {ticket["queue"], *(share["team"] for share in shares)}
     return page(

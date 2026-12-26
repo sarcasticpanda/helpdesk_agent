@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
@@ -22,7 +22,7 @@ from .display import TEMPLATE_HELPERS, utc_text
 from .errors import Forbidden, NotFound
 from .intake import create_ticket, validated_submission
 from .labels import APPROVAL_STATUSES, LABELS, QUEUES, STATUSES, TEAM_ROLES
-from .routes import account, admin, people, public, replies, tickets
+from .routes import account, admin, api, integrations, people, public, replies, tickets
 from .settings import ROOT, Settings
 from .sla import sla_state, sla_text
 from .web import MAX_UPLOAD_BYTES, page
@@ -30,13 +30,21 @@ from .web import MAX_UPLOAD_BYTES, page
 
 LOGGER = logging.getLogger("helpdesk")
 PASSWORD_PATHS = {"/staff/account", "/staff/sign-out"}
-UNAUTHENTICATED_PATHS = ("/static/", "/health")
+# The API authenticates with a connection key, never a staff cookie, so its requests skip the session lookup.
+UNAUTHENTICATED_PATHS = ("/static/", "/health", "/api/")
+API_PREFIX = "/api/"
 SERVER_ERROR = "Something went wrong on our side. Try again in a moment."
 # Framework messages a person could see, in the helpdesk's own words.
 PLAIN_ERRORS = {
     "Not Found": "That page could not be found.",
     "Method Not Allowed": "That page could not be found.",
     "Bad Request": "Check the form and try again.",
+}
+# The same framework messages for API clients, which send requests rather than open pages.
+API_ERRORS = {
+    "Not Found": "Nothing exists at this address. Check the method and path.",
+    "Method Not Allowed": "This address does not accept that method.",
+    "Bad Request": "Check the request and try again.",
 }
 
 
@@ -104,12 +112,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Deskline Helpdesk", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.database, app.state.templates = settings, database, templates
     app.mount("/static", StaticFiles(directory=ROOT / "app" / "static"), name="static")
-    for module in (public, account, tickets, admin, people, replies):
+    for module in (public, account, tickets, admin, people, replies, integrations, api):
         app.include_router(module.router)
 
     def error_page(request: Request, status: int, message: str):
-        """A styled error page. Customer pages keep the customer's chosen language."""
+        """A styled error page. Customer pages keep the customer's chosen language. API clients get JSON instead."""
         path = request.url.path
+        if path.startswith(API_PREFIX):
+            return JSONResponse({"error": message}, status_code=status)
         if path == "/" or path.startswith(("/customer/", "/tickets")):
             context = customer_context(request.query_params.get("lang", "en"), message)
             return page(request, "error.html", status=status, error=context["customer_error"], **context)
@@ -162,16 +172,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(HTTPException)
     async def browser_error(request: Request, exc: HTTPException):
-        if exc.status_code == 401:
+        api = request.url.path.startswith(API_PREFIX)
+        if exc.status_code == 401 and not api:
             return RedirectResponse("/staff/sign-in", 303)
         if exc.status_code == 429:
             LOGGER.warning("rate limited path=%s", safe_path(request.url.path))
-        return error_page(request, exc.status_code, plain_error(exc.detail))
+        response = error_page(request, exc.status_code, (api and API_ERRORS.get(str(exc.detail))) or plain_error(exc.detail))
+        response.headers.update(exc.headers or {})  # such as Retry-After, WWW-Authenticate, or Allow
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request: Request, exc: RequestValidationError):
         # A malformed id in the path means no such record; a malformed query is a bad request.
         in_path = any(error.get("loc", ("",))[0] == "path" for error in exc.errors())
+        if request.url.path.startswith(API_PREFIX):
+            return error_page(request, 404 if in_path else 422, API_ERRORS["Not Found"] if in_path else API_ERRORS["Bad Request"])
         return error_page(request, 404 if in_path else 422, "That page could not be found." if in_path else "Check the address and try again.")
 
     @app.exception_handler(NotFound)

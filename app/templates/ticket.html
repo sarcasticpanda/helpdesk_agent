@@ -281,6 +281,7 @@
             <summary>How it was routed</summary>
             <p>Sent to {{ queues[ticket.initial_queue] }}. <span{{ text_attrs(ticket.routing_reason) }}>{{ ticket.routing_reason }}</span></p>
             <p class="muted small">Routing rules revision {{ ticket.routing_revision }}</p>
+            {% if came_through %}<p class="muted small">Came in through the {{ came_through }} connection.</p>{% endif %}
             <dl class="routing-values">
                 {% for field in ('language', 'category', 'urgency') %}<div><dt>{{ field|capitalize }}</dt><dd>{{ labels[field].get(prediction[field], 'Uncertain') }}, {{ '%.0f'|format(prediction[field + '_confidence'] * 100) }}% sure</dd></div>{% endfor %}
             </dl>
