@@ -26,7 +26,7 @@
 {% if not panel %}{% include '_error.html' %}{% endif %}
 {% if notice %}<p class="notice" role="status" tabindex="-1" autofocus>{{ notice }}</p>{% endif %}
 {% if thread_link %}<p class="notice" role="status" tabindex="-1" autofocus>New private link created. <a href="{{ thread_link }}">Open the customer’s page</a> and copy its address to send to the customer. The old link no longer works.</p>{% endif %}
-{% if not can_work %}<p class="notice shared-notice" role="note">This ticket belongs to the {{ queues[ticket.queue] }} team and is shared with you. You can read it, add internal notes, and decide approvals for your team.</p>{% endif %}
+{% if not can_work %}<p class="notice shared-notice" role="note">This ticket belongs to the {{ queues[ticket.queue] }} team and is shared with you. You can read it, add internal notes, and decide approvals for your team.{% if approvals|selectattr('can_decide')|list %} <a href="#teams-heading">Decide the approval</a>{% endif %}</p>{% endif %}
 
 <dl class="fact-bar" aria-label="Ticket facts">
     <div><dt>Written in</dt><dd>{{ writing_form(ticket.language, ticket.script) }}{{ confidence('language') }}</dd></div>
@@ -128,12 +128,9 @@
     </div>
 
     <aside class="detail-tools" aria-label="Ticket controls">
+        {% if can_work %}
         <section class="surface compact" aria-labelledby="owner-heading">
             <h2 id="owner-heading">Ownership</h2>
-            <dl class="routing-values">
-                <div><dt>Team</dt><dd>{{ queues[ticket.queue] }}</dd></div>
-                <div><dt>Assignee</dt><dd>{{ assignee or 'Unassigned' }}</dd></div>
-            </dl>
             {% if assign_others %}
             <form class="filters" method="post" action="/staff/tickets/{{ ticket.reference }}/assign">
                 <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
@@ -144,9 +141,10 @@
             <form method="post" action="/staff/tickets/{{ ticket.reference }}/assign" class="inline-action"><input type="hidden" name="csrf" value="{{ request.state.csrf }}"><button class="button secondary" name="assignee" value="me">Take this ticket</button></form>
             {% elif ticket.assignee_id == staff.id %}
             <form method="post" action="/staff/tickets/{{ ticket.reference }}/assign" class="inline-action"><input type="hidden" name="csrf" value="{{ request.state.csrf }}"><button class="button secondary" name="assignee" value="">Release to team</button></form>
+            {% else %}
+            <p class="muted small">{{ 'Assigned to ' ~ assignee ~ '.' if assignee else 'Nobody has taken this ticket yet.' }}</p>
             {% endif %}
 
-            {% if can_work %}
             <details class="nested" {% if ticket.queue == 'triage' or panel == 'transfer' %}open{% endif %}>
                 <summary>Transfer to another team</summary>
                 <form class="fields" method="post" action="/staff/tickets/{{ ticket.reference }}/settings">
@@ -176,8 +174,8 @@
                     <button class="button primary">Transfer ticket</button>
                 </form>
             </details>
-            {% endif %}
         </section>
+        {% endif %}
 
         <section class="surface compact" aria-labelledby="teams-heading">
             <h2 id="teams-heading">Other teams</h2>
@@ -288,11 +286,14 @@
             </dl>
         </details>
         {% if can_work %}
-        <form class="link-reset" method="post" action="/staff/tickets/{{ ticket.reference }}/private-link">
-            <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
-            <button class="button secondary" aria-describedby="link-reset-hint">Replace customer link</button>
-            <p class="muted small" id="link-reset-hint">Use this if the link was shared by mistake. The customer’s current link stops working.</p>
-        </form>
+        <section class="surface compact" aria-labelledby="link-heading">
+            <h2 id="link-heading">Customer link</h2>
+            <form class="link-reset" method="post" action="/staff/tickets/{{ ticket.reference }}/private-link">
+                <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                <p class="muted small" id="link-reset-hint">If the link was shared by mistake, replace it. The customer’s current link stops working.</p>
+                <button class="button secondary small-button" aria-describedby="link-reset-hint">Replace customer link</button>
+            </form>
+        </section>
         {% endif %}
     </aside>
 </div>

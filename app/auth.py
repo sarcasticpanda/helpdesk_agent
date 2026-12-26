@@ -128,3 +128,14 @@ def rate_allowed(database: Database, scope: str, client: str, *, limit: int, sec
             (bucket, window),
         ).fetchone()
     return row["hits"] <= limit
+
+
+def rate_refund(database: Database, scope: str, client: str, *, seconds: int) -> None:
+    """Take back one count from ``rate_allowed``, for an attempt that turned out fine, such as a correct password.
+
+    Counting first and refunding later keeps the check atomic: parallel attempts can't all slip in under the limit.
+    """
+    now = int(time.time())
+    with database.connect(write=True) as db:
+        db.execute("UPDATE rate_limits SET hits = max(hits - 1, 0) WHERE bucket = ? AND window = ?",
+                   (digest(scope + ":" + client), now - now % seconds))

@@ -132,3 +132,18 @@ def test_public_form_rejects_invalid_and_throttles(workspace):
     assert client.post("/tickets", data={"email": "no"}).status_code == 429
     with db.connect() as connection:
         assert connection.execute("SELECT count(*) FROM tickets").fetchone()[0] == 0
+
+
+def test_failed_sign_ins_lock_only_that_username_and_successes_never_count(workspace):
+    client, _ = workspace
+
+    def attempt(username, password):
+        client.cookies.clear()
+        challenge = hidden(client.get("/staff/sign-in"), "challenge")
+        return client.post("/staff/sign-in", data={"challenge": challenge, "username": username, "password": password},
+                           follow_redirects=False).status_code
+
+    assert all(attempt("admin", "test-admin-password") == 303 for _ in range(12))  # more than ten, all fine
+    assert all(attempt("agent", "wrong password") == 422 for _ in range(10))
+    assert attempt("agent", "test-agent-password") == 429  # this username waits now, even with the right password
+    assert attempt("admin", "test-admin-password") == 303  # colleagues on the same address can still sign in

@@ -54,6 +54,9 @@ REAL_INCIDENTS = [
     "আমার পাসওয়ার্ড কেউ বদলে দিয়েছে", "We were hacked last night, all systems down", "mujhe lagta hai main hack ho gaya",
     "ami hack hoye gechi mone hoy", "मुझे लगता है मैं हैक हो गया", "আমি হ্যাক হয়ে গেছি", "Our website was hacked",
     "My phone got hacked and someone is sending messages",
+    # Found by the 1.1.0 code review on 26 Dec: an earlier question or exclamation is its own sentence.
+    "What is this? My account was hacked yesterday", "kya hai ye? mera account hack ho gaya",
+    "How to stop this? my account hacked, cannot log in", "hacker ne mera phone hack kar liya", "Someone hacked my laptop",
 ]
 NOT_INCIDENTS = [
     "my account wasn't hacked, just locked", "How do I prevent ransomware?", "How can we protect our office from ransomware?",
@@ -73,6 +76,10 @@ NOT_INCIDENTS = [
     "Please update the phone number on my account", "I read in the news that a bank got hacked. Is my data safe?",
     "Unauthorized transaction on my card, please refund", "Our IT admin changed my password, please confirm",
     "Hackathon registration fee refund", "Kya mera account safe hai? Just asking", "Mobile app crashes on login",
+    # Found by the 1.1.0 code review on 26 Dec: tips and learning are not incidents, and a takeover stays in one sentence.
+    "Any hack for my phone battery", "Any life hack for slow laptop?", "main hack karna seekhna chahta hoon",
+    "phone hack karne ka tarika batao", "मुझे हैक करना सीखना है", "আমি হ্যাক করা শিখতে চাই",
+    "Can someone help? I changed my password yesterday and now the app logs me out",
 ]
 
 

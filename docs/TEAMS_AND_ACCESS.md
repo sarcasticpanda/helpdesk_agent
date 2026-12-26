@@ -126,7 +126,7 @@ The person who acted is never notified about their own action. Inactive people g
 
 - **Customer history** on the ticket page lists the customer's other tickets that the viewer can open, plus a count of the rest. Customer emails are not verified, so tickets in other teams are never listed.
 - **JSON import** shows the reference and private customer link only for rows routed to a team the importer is in. Other rows show the receiving team.
-- **Reports** remain global aggregates for every staff member by design. They show totals only, never ticket lists.
+- **Reports** and their CSV export cover only the tickets the viewer can open. Admins see every team; everyone else sees their own teams' tickets plus tickets shared with them. A team that appears only through shared tickets is marked "only tickets you can open", so its numbers are not read as the whole team's.
 
 ## People and passwords
 

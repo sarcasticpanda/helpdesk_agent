@@ -24,7 +24,8 @@ SQLITE_INT = range(-2 ** 63, 2 ** 63)
 
 def directory(db) -> list[dict]:
     people = [dict(row) for row in db.execute(
-        "SELECT id, username, display_name, role, active, is_owner FROM staff ORDER BY is_owner DESC, active DESC, role = 'agent', username"
+        "SELECT id, username, display_name, role, active, is_owner FROM staff "
+        "ORDER BY is_owner DESC, active DESC, role = 'agent', lower(COALESCE(NULLIF(display_name, ''), username)), username"
     )]
     memberships: dict[int, dict] = {}
     for row in db.execute("SELECT user_id, team, role FROM team_members ORDER BY team"):
@@ -117,6 +118,8 @@ def update_person(db, actor: dict, user_id: int, display_name: str, role: str, a
     if target["id"] == actor["id"] and not active:
         raise Invalid("You can't deactivate your own account.")
     name, teams = _clean_name(display_name), _clean_teams(teams)
+    if not active and not target["active"] and teams:
+        raise Invalid("Reactivate this person before adding them to a team.")
     if not active:
         teams = {}  # An inactive person belongs to no team; an admin re-adds teams on reactivation.
     old_teams = dict(db.execute("SELECT team, role FROM team_members WHERE user_id = ?", (user_id,)).fetchall())
@@ -166,6 +169,8 @@ def set_membership(db, actor: dict, team: str, user_id: int, role: str | None) -
     was_lead = bool(current) and current["role"] == "lead"
     if not is_admin and (role == "lead" or was_lead):
         raise Forbidden("Only admins can appoint or remove team leads.")
+    if not is_admin and target["role"] == "admin":
+        raise Forbidden("Only admins can add an admin to a team or remove one.")
     if role and not target["active"]:
         raise Invalid("Reactivate this person before adding them to a team.")
     if role is None:

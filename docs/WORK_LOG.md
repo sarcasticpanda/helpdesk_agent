@@ -86,3 +86,27 @@ A plain record of what was done each day, what went wrong, and what was checked.
 
 **Submitted:** the release zip, the README and the demo video, in one Google Drive folder.
 
+
+## Day 6 · Friday 25 and Saturday 26 December 2026
+
+**Built:** release 1.1.0, after the 1.0.0 submission (`cc55db9` to `afd34b5`, and the final fix commit).
+
+1. New design for every staff and customer page, in light and dark, from a written design review: one stylesheet, one green accent, red only for overdue or urgent and amber only for due soon or high, and layouts checked at 390, 1024 and 1440 pixels wide.
+2. Queues rebuilt for agents working against reply deadlines: four count cards that filter the list, sorting by reply due time, filters for writing form, urgency, category and deadline, search inside messages, and **Take next ticket**. "Due soon" uses the same last-30% rule as the amber rows.
+3. Ticket page rebuilt: a fact bar, one message box for replies and internal notes with the text kept in the browser until sent, and the option to send and set the status in one step.
+4. Saved replies: 25 replies, five topics in each of the five writing forms, inserted into the message box without sending. Two bilingual AI reviews checked the wording.
+5. **Show in English** for agents, and a reports page with a CSV export.
+6. Fixes from an audit of 1.0.0, a code review, and four tester agents that used the app in a real browser. Examples: sign-in limits that locked out a whole address, a way to add fake fields to the request log, a lead who could add admins to a team, a second temporary password on reload, Hinglish with an English subject labelled English, and lost team changes after a failed edit.
+
+**Checked:**
+
+1. Full test suite: 433 tests pass, up from 234 at 1.0.0.
+2. Browser checks with Playwright on a fresh database: every staff page and the customer pages at 1440, 1024 and 390 pixels, in light and dark, with no sideways scrolling and no console errors. The composer flow, saved replies in Hinglish and Bangla, language switching on the support form, and the Hindi customer page all worked.
+3. The axe accessibility check finds no problems on any staff or customer page, in light and dark, at 1440 and 390 pixels. It first found that the report tables could not be scrolled with the keyboard on a phone, which was fixed.
+4. The accuracy report was rebuilt after the language and Security rule changes, and its numbers did not move.
+5. Two more tester agents rechecked every fix in a real browser, and a final code review read the whole change. They found a Security rule that sent "a life hack for my phone" and "Can someone help? I changed my password" to Security as urgent, a way around the sign-in limit with parallel guesses, and focus lost after saving. All were fixed with tests, and none of the 1,065 labelled tickets changed its Security decision.
+
+**Went wrong:**
+
+1. The first list of Hinglish grammar words sent one more fresh ticket to Triage. The list was widened with chat spellings, and the numbers matched the published report again.
+2. Several fixes changed wording that tests checked, so nine tests failed until the tests and one message were brought back in line.

@@ -18,6 +18,7 @@
             <a class="brand" href="{{ '/?lang=' + customer_language if customer_copy is defined else ('/staff/queues' if request.state.staff else '/') }}"><span class="brand-mark" aria-hidden="true">D</span>Deskline</a>
             {% if request.state.staff and customer_copy is not defined %}
             {% set path = request.url.path %}
+            {% if not request.state.staff.must_change_password %}{# a temporary password only opens Account, so the other links would bounce back #}
             <div class="nav-links">
                 <a href="/staff/queues" {% if path.startswith('/staff/queues') or path.startswith('/staff/tickets') %}aria-current="page"{% endif %}>Queues</a>
                 <a href="/staff/replies" {% if path.startswith('/staff/replies') %}aria-current="page"{% endif %}>Replies</a>
@@ -27,15 +28,18 @@
                 <a href="/staff/people" {% if path == '/staff/people' %}aria-current="page"{% endif %}>People</a>
                 {% if request.state.staff.role == 'admin' %}<a href="/staff/routing" {% if path == '/staff/routing' %}aria-current="page"{% endif %}>Routing</a>{% endif %}
             </div>
+            {% endif %}
             <div class="nav-account">
-                <a class="account-link" href="/staff/account" {% if path == '/staff/account' %}aria-current="page"{% endif %}>{{ request.state.staff.name }}</a>
+                <a class="account-link" href="/staff/account" title="{{ request.state.staff.name }}" {% if path == '/staff/account' %}aria-current="page"{% endif %}>{{ request.state.staff.name }}</a>
                 <form class="signout" method="post" action="/staff/sign-out">
                     <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
                     <button class="nav-button">Sign out</button>
                 </form>
             </div>
+            {% elif request.url.path == '/staff/sign-in' %}
+            <a class="nav-button" href="/">Request support</a>
             {% else %}
-            <a class="nav-button" href="{{ '/staff/queues' if request.state.staff else '/staff/sign-in' }}">{{ customer_copy.staff if customer_copy is defined else 'Staff sign-in' }}</a>
+            <a class="nav-button{{ ' quiet-link' if customer_copy is defined }}" href="{{ '/staff/queues' if request.state.staff else '/staff/sign-in' }}">{{ customer_copy.staff if customer_copy is defined else 'Staff sign-in' }}</a>
             {% endif %}
         </nav>
     </header>

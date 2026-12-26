@@ -23,6 +23,18 @@ from .text import word_tokens
 
 LANGUAGES = tuple(labels.LANGUAGES)
 SCRIPTS = ("latin", "devanagari", "bengali")  # Writing systems with letters to count; "mixed" and "unknown" are derived.
+# Romanised Hindi and Bangla grammar words: pronouns, verb endings and joining words that English doesn't use.
+# Code-mixed tickets borrow English nouns ("mera account hack ho gaya, please help"), but these words show which
+# language the sentence is built in. Words both languages share, or that are also English ("the", "to", "par"), are left out.
+GRAMMAR_WORDS = {
+    "hi": frozenset("""mera meri mere mujhe mujhko hai hain tha thi nahi nahin nhi kya kyun kyon ho hua hui hue gaya gayi gaye
+        gya raha rahi rahe rha rhi karo karna karne karke krna kr kiya kiye ko se ka ke pe aap apna apni apne hum hamara humara
+        kab kaise kahan abhi bhi lekin magar wala wali chahiye kuch koi thoda bahut lagta lagti hota hoti jata jati sakta sakte
+        pata kaam chal yeh woh aur toh diya liya hu hoon hun mein""".split()),
+    "bn": frozenset("""amar ami amake amader apnar apni apnake hoyeche hoyni hocche hoye hoy korte korchi korechi korlam korle
+        korbo korun kintu theke ache achhe nei keno kore holo hobe dite pacchi parchi jonno ekhono ekhon ekta tai bujhte gele
+        geche jacche dekhte kichu onek kemon bolchi""".split()),
+}
 CATEGORIES = tuple(labels.CATEGORIES)
 URGENCIES = tuple(labels.URGENCIES)
 SPLITS = ("train", "validation", "test")
@@ -301,6 +313,8 @@ class Classifier:
         for text in texts:
             scores = dict(self._identifier.rank(text)) if self._identifier else {}
             evidence = [0.4 * scores.get(language, 0.0) for language in LANGUAGES]
+            tokens = _word_tokens(text) or [""]
+            evidence.extend(1.5 * sum(token in GRAMMAR_WORDS[language] for token in tokens) / len(tokens) for language in GRAMMAR_WORDS)
             if self._use_script_evidence:
                 counts = _script_counts(text)
                 total = sum(counts.values()) or 1

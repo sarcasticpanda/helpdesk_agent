@@ -136,7 +136,7 @@ def is_member(db, user_id: int, team: str) -> bool:
 
 def team_roster(db, team: str) -> list[dict]:
     return [dict(row) for row in db.execute(
-        "SELECT staff.id, COALESCE(NULLIF(display_name, ''), username) AS name, team_members.role FROM team_members "
+        "SELECT staff.id, COALESCE(NULLIF(display_name, ''), username) AS name, team_members.role, staff.role AS staff_role FROM team_members "
         "JOIN staff ON staff.id = user_id WHERE team = ? AND active = 1 ORDER BY team_members.role = 'member', name",
         (team,),
     )]

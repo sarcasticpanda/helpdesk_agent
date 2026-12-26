@@ -18,7 +18,7 @@
             <button class="button primary" aria-describedby="take-next-hint">Take next ticket</button>
         </form>
         {% endif %}
-        <a class="button secondary" href="/tickets/new">Open public form</a>
+        <a class="button secondary hide-narrow" href="/tickets/new">Open public form</a>
     </div>
 </div>
 {% if can_take %}<p class="visually-hidden" id="take-next-hint">Assigns you the unassigned ticket in your teams whose first reply is due soonest.</p>{% endif %}
@@ -30,7 +30,7 @@
         <span class="count">{{ summary.overdue }}</span><span class="label">First reply overdue</span>
     </a>
     <a class="summary-card warn {{ 'has-items' if summary.due_soon }}" href="/staff/queues?sla=due_soon" {% if active_sla == 'due_soon' %}aria-current="page"{% endif %}>
-        <span class="count">{{ summary.due_soon }}</span><span class="label">Due within an hour</span>
+        <span class="count">{{ summary.due_soon }}</span><span class="label">First reply due soon</span>
     </a>
     <a class="summary-card" href="/staff/queues?view=unassigned" {% if active_view == 'unassigned' %}aria-current="page"{% endif %}>
         <span class="count">{{ view_counts.unassigned }}</span><span class="label">{{ 'Unassigned' if staff.role == 'admin' else 'Unassigned in my teams' }}</span>
@@ -62,17 +62,21 @@
         <h2 class="visually-hidden" id="list-heading">Tickets</h2>
         <form class="filters" method="get" action="/staff/queues">
             {% for key in ('queue', 'view', 'sla') %}{% if filters[key] %}<input type="hidden" name="{{ key }}" value="{{ filters[key] }}">{% endif %}{% endfor %}
-            <label class="search-field"><span>Search <span class="hint">subject, message text, ticket number or email</span></span><input name="search" type="search" value="{{ search }}"></label>
+            <label class="search-field">Search<input name="search" type="search" value="{{ search }}" placeholder="Ticket number, email or any text" aria-describedby="search-hint"></label>
+            <span class="visually-hidden" id="search-hint">Searches the subject, every message, the ticket number and the customer’s email.</span>
+            <button type="button" class="button secondary filter-toggle" aria-controls="more-filters" aria-expanded="true" hidden>More filters</button>
+            <div class="filter-more" id="more-filters">
             <label>Status<select name="status"><option value="">Any status</option>{% for key, name in statuses.items() %}<option value="{{ key }}" {% if key == active_status %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
             <label>Written in<select name="writing"><option value="">Any language</option>{% for key, pair in writing_filters.items() %}<option value="{{ key }}" {% if key == filters.writing %}selected{% endif %}>{{ writing_form(pair[0], pair[1]) if pair[0] else 'Mixed or uncertain' }}</option>{% endfor %}</select></label>
             <label>Urgency<select name="urgency"><option value="">Any urgency</option>{% for key, name in labels.urgency.items() %}<option value="{{ key }}" {% if key == filters.urgency %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
             <label>Category<select name="category"><option value="">Any category</option>{% for key, name in labels.category.items() %}<option value="{{ key }}" {% if key == filters.category %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
             <label>Sort<select name="sort">{% for key, name in sorts.items() %}<option value="{{ key }}" {% if key == filters.sort %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+            </div>
             <button class="button secondary">Apply</button>
         </form>
         {% if filtered %}
         <p class="active-filter">
-            <span>{% if active_sla %}Showing tickets whose first reply is {{ 'overdue' if active_sla == 'overdue' else 'due within an hour' }}.{% else %}Filters are on.{% endif %}</span>
+            <span>{% if active_sla %}Showing tickets whose first reply is {{ 'overdue' if active_sla == 'overdue' else 'due soon' }}.{% else %}Filters are on.{% endif %}</span>
             <a href="/staff/queues{{ query({'search': '', 'status': '', 'writing': '', 'urgency': '', 'category': '', 'sla': '', 'page_no': ''}) }}">Clear filters</a>
         </p>
         {% endif %}

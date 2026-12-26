@@ -13,7 +13,7 @@
     <div class="field-grid">{% for key, options in labels.items() %}<label>{{ key|capitalize }}<select name="{{ key }}"{{ invalid(place, key) }}><option value="">Any</option>{% for value, label in options.items() %}<option value="{{ value }}" {% if rule[key]|default('') == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endfor %}</div>
     <label>Destination queue<select name="queue" required{{ invalid(place, 'queue') }}><option value="">Choose a team</option>{% for key, name in queues.items() %}<option value="{{ key }}" {% if rule.queue|default('') == key %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
     <label class="checkbox"><input name="enabled" type="checkbox" {% if rule.enabled|default(true) %}checked{% endif %}>Enabled</label>
-    <div class="form-action"><button class="button primary" name="action" value="save">Save rule</button>{% if rule.id is defined %}<button class="button danger-text" name="action" value="delete" formnovalidate>Remove rule</button>{% endif %}</div>
+    <div class="form-action"><button class="button primary" name="action" value="save">Save rule</button>{% if rule.id is defined %}<button class="button danger-text" name="action" value="delete" formnovalidate data-confirm="Remove this routing rule? New tickets stop using it.">Remove rule</button>{% endif %}</div>
 </form>
 {% endmacro %}
 {% macro share_form(rule, place) %}
@@ -23,7 +23,7 @@
     <div class="field-grid">{% for key in share_fields %}<label>{{ key|capitalize }}<select name="{{ key }}"><option value="">Any</option>{% for value, label in labels[key].items() %}<option value="{{ value }}" {% if rule[key]|default('') == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endfor %}
     <label>Share with<select name="team"{{ invalid(place, 'team') }}>{% for key, name in queues.items() %}<option value="{{ key }}" {% if rule.team|default('') == key %}selected{% endif %}>{{ name }} team</option>{% endfor %}</select></label></div>
     <label class="checkbox"><input name="enabled" type="checkbox" {% if rule.enabled|default(true) %}checked{% endif %}>Enabled</label>
-    <div class="form-action"><button class="button primary" name="action" value="share_save">Save share rule</button>{% if rule.id is defined %}<button class="button danger-text" name="action" value="share_delete" formnovalidate>Remove share rule</button>{% endif %}</div>
+    <div class="form-action"><button class="button primary" name="action" value="share_save">Save share rule</button>{% if rule.id is defined %}<button class="button danger-text" name="action" value="share_delete" formnovalidate data-confirm="Remove this share rule? Tickets already shared stay shared.">Remove share rule</button>{% endif %}</div>
 </form>
 {% endmacro %}
 {% block title %}Routing rules · Deskline{% endblock %}

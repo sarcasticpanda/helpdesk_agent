@@ -2,6 +2,8 @@ from datetime import datetime, timedelta, timezone
 
 
 TARGETS = {"normal": 240, "high": 60, "urgent": 15}
+# A first reply is "due soon" in the last 30% of its target. The queue cards count tickets with the same rule.
+AT_RISK_SHARE = 0.3
 
 
 def utc_now() -> datetime:
@@ -39,4 +41,4 @@ def sla_state(created_at: str, due_at: str, first_reply_at: str | None, now: dat
     if current >= due:
         return "overdue"
     window = (due - datetime.fromisoformat(created_at)).total_seconds()
-    return "at_risk" if window and (due - current).total_seconds() <= 0.3 * window else "on_track"
+    return "at_risk" if window and (due - current).total_seconds() <= AT_RISK_SHARE * window else "on_track"

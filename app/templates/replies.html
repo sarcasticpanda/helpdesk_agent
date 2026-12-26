@@ -17,7 +17,8 @@
         <p class="muted">Ready-made answers in each form customers write in. Start a ticket reply from one, then edit it before you send it.{% if not is_admin %} Admins add and change saved replies.{% endif %}</p>
     </div>
 </div>
-{% if saved %}<p class="notice" role="status">{{ saved }}</p>{% endif %}
+{% set shown_at = groups|map(attribute="replies")|sum(start=[])|selectattr("id", "equalto", saved_at)|list if saved_at else [] %}
+{% if saved and not shown_at %}<p class="notice" role="status" tabindex="-1" autofocus>{{ saved }}</p>{% endif %}
 
 {% if is_admin %}
 <details class="surface compact new-reply" id="new-reply" {% if editing == 'new' %}open{% endif %}>
@@ -42,6 +43,7 @@
     <ul class="reply-list">
         {% for reply in group.replies %}
         <li id="reply-{{ reply.id }}">
+            {% if saved and saved_at == reply.id %}<p class="notice" role="status" tabindex="-1" autofocus>{{ saved }}</p>{% endif %}
             <details {% if editing == reply.id %}open{% endif %}>
                 <summary>
                     <strong class="reply-title"{{ text_attrs(reply.title) }}>{{ reply.title }}</strong>
@@ -60,7 +62,7 @@
                     {{ reply_fields(typed if editing == reply.id else reply) }}
                     <div class="form-action">
                         <button class="button primary">Save changes</button>
-                        <button class="button danger-text" formaction="/staff/replies/{{ reply.id }}/delete" formnovalidate>Remove reply</button>
+                        <button class="button danger-text" formaction="/staff/replies/{{ reply.id }}/delete" formnovalidate data-confirm="Remove this saved reply? This can’t be undone.">Remove reply</button>
                     </div>
                 </form>
                 {% else %}

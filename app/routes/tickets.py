@@ -8,7 +8,6 @@ which the route shows as a form error.
 import json
 import logging
 import secrets
-from datetime import timedelta
 
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
@@ -25,7 +24,7 @@ from ..teams import (
     decide_approval, load_for_withdrawal, load_ticket, pending_approval_teams, request_approval, require_work, share_with_team,
     shared_condition, shared_teams, staff_name, team_roster, ticket_access, visible_condition, withdraw_approval,
 )
-from ..sla import utc_now
+from ..sla import AT_RISK_SHARE, utc_now
 from ..tickets import SettingsChange, append_message, renew_access_link, settings_version, thread, update_settings
 from ..web import acting_staff, database, form_int, form_text, may_post, page, require_staff, settings, staff_form
 
@@ -41,7 +40,7 @@ PAGE_SIZE = 30
 VIEWS = {"mine": "Assigned to me", "unassigned": "Unassigned", "replied": "Customer replied", "shared": "Shared with my teams",
          "approvals": "Needs my approval"}
 SORTS = {"due": "Reply due first", "newest": "Newest first", "urgency": "Most urgent first"}
-SLA_FILTERS = {"overdue": "Overdue", "due_soon": "Due within an hour"}
+SLA_FILTERS = {"overdue": "Overdue", "due_soon": "Due soon"}
 WRITING_FILTERS = {"en": ("en", "latin"), "hi": ("hi", "devanagari"), "hinglish": ("hi", "latin"), "bn": ("bn", "bengali"),
                    "banglish": ("bn", "latin"), "mixed": (None, None)}  # mixed: mixed script or no clear language, as in Reports
 
@@ -104,11 +103,13 @@ def view_condition(staff: dict, view: str, *, searching: bool = False) -> tuple[
     return ("1 = 1", ()) if searching else own_teams(staff)
 
 
-def sla_condition(choice: str, now: str, soon: str) -> tuple[str, tuple]:
+def sla_condition(choice: str, now: str) -> tuple[str, tuple]:
+    """Overdue, or due soon by the same rule that turns a row amber (``sla_state``): the last 30% of the target."""
     if choice == "overdue":
         return f"{NEEDS_FIRST_REPLY} AND t.due_at <= ?", (now,)
     if choice == "due_soon":
-        return f"{NEEDS_FIRST_REPLY} AND t.due_at > ? AND t.due_at <= ?", (now, soon)
+        return (f"{NEEDS_FIRST_REPLY} AND t.due_at > ? "
+                "AND julianday(t.due_at) - julianday(?) <= ? * (julianday(t.due_at) - julianday(t.created_at))"), (now, now, AT_RISK_SHARE)
     return "1 = 1", ()
 
 
@@ -140,11 +141,11 @@ def queues_page(request: Request, queue: str = "", status: str = "", search: str
     search = search.strip()[:100]
     page_no = max(1, min(page_no, 9999))
     now = utc_now()
-    now_text, soon_text = now.isoformat(), (now + timedelta(hours=1)).isoformat()
+    now_text = now.isoformat()
     visible, visible_args = visible_condition(staff)
     scoped, scoped_args = view_condition(staff, view, searching=bool(search))
     owned, owned_args = own_teams(staff)
-    timed, timed_args = sla_condition(sla, now_text, soon_text)
+    timed, timed_args = sla_condition(sla, now_text)
     written, written_args = writing_condition(writing)
     where = (
         f"WHERE {visible} AND {scoped} AND {timed} AND {written} AND (? = '' OR t.queue = ?) AND (? = '' OR t.status = ?) "
@@ -169,7 +170,7 @@ def queues_page(request: Request, queue: str = "", status: str = "", search: str
             ).fetchone()[0]
         summary = {}
         for key in SLA_FILTERS:
-            condition, args = sla_condition(key, now_text, soon_text)
+            condition, args = sla_condition(key, now_text)
             summary[key] = db.execute(f"SELECT count(*) FROM tickets t WHERE {visible} AND {owned} AND {condition}",
                                       (*visible_args, *owned_args, *args)).fetchone()[0]
         result = db.execute(

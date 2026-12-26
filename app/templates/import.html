@@ -7,8 +7,8 @@
     <form class="surface fields" method="post" action="/staff/import" enctype="multipart/form-data">
         <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
         <label>JSON file<input name="file" type="file" accept=".json,application/json"{% if error %} aria-describedby="import-error"{% endif %}></label>
-        <label>JSON text<textarea name="payload" rows="7" spellcheck="false" aria-describedby="{{ 'import-error ' if error }}payload-hint"{% if error %} aria-invalid="true"{% endif %}>{{ pasted }}</textarea><span class="hint" id="payload-hint">Choose a file or paste the JSON here. If you do both, the file is used.</span></label>
-        <details><summary>See the expected format</summary><p class="muted small">Each message needs from, subject, and body. Add a message_id from your mail system: importing the same id again does not create a second ticket.</p><pre>{"messages": [{"message_id": "mail-001", "from": "customer@example.com", "subject": "Cannot sign in", "body": "My account is locked."}]}</pre></details>
+        <label>JSON text<textarea class="code-input" name="payload" rows="7" spellcheck="false" aria-describedby="{{ 'import-error ' if error }}payload-hint"{% if error %} aria-invalid="true"{% endif %}>{{ pasted }}</textarea><span class="hint" id="payload-hint">Choose a file or paste the JSON here. If you do both, the file is used.</span></label>
+        <details class="nested"><summary>See the expected format</summary><p class="muted small">Each message needs from, subject, and body. Add a message_id from your mail system: importing the same id again does not create a second ticket.</p><pre>{"messages": [{"message_id": "mail-001", "from": "customer@example.com", "subject": "Cannot sign in", "body": "My account is locked."}]}</pre></details>
         <div><button class="button primary">Import tickets</button></div>
     </form>
     {% if results %}
@@ -32,7 +32,7 @@
                     <td colspan="3">{{ result.error }}</td>
                     {% elif result.repeat and not result.reference %}
                     <td><span class="tag muted-tag">Already imported</span></td>
-                    <td colspan="3" class="cell-muted">Already imported. The ticket is in a team you are not in.</td>
+                    <td colspan="3" class="cell-muted">Already imported. This message_id was used before, so the row was skipped. Its ticket is in a team you are not in.</td>
                     {% elif result.repeat %}
                     <td><span class="tag muted-tag">Already imported</span></td>
                     <td><a href="/staff/tickets/{{ result.reference }}">{{ result.reference }}</a></td>

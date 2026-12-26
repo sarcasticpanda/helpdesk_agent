@@ -20,7 +20,7 @@
 </div>
 
 <form class="surface filters report-filter" method="get" action="/staff/reports">
-    {% if date_error %}<p class="notice error" role="alert" id="date-error">{{ date_error }}</p>{% endif %}
+    {% if date_error %}<p class="notice error" role="alert" id="date-error" tabindex="-1" autofocus>{{ date_error }}</p>{% endif %}
     {% set invalid = ' aria-invalid="true" aria-describedby="date-error"'|safe %}
     <label>Start date<input type="date" name="start" value="{{ start or '' }}"{% if 'start' in bad_fields|default(()) %}{{ invalid }}{% endif %}></label>
     <label>End date<input type="date" name="end" value="{{ end or '' }}"{% if 'end' in bad_fields|default(()) %}{{ invalid }}{% endif %}></label>
@@ -72,9 +72,9 @@
 </div>
 
 <section class="surface compact stacked" aria-labelledby="matrix-title">
-    <div class="section-heading"><h2 id="matrix-title">Writing form by category</h2><span class="hint">Darker cells hold more tickets.</span></div>
-    <div class="table-scroll">
-        <table class="data-table">
+    <div class="section-heading"><h2 id="matrix-title">Writing form by category</h2><span class="hint">Stronger green means more tickets.</span></div>
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="matrix-title">
+        <table class="data-table report-matrix">
             <thead><tr><th scope="col">Writing form</th>{% for name in result.categories %}<th scope="col" class="num">{{ name }}</th>{% endfor %}<th scope="col" class="num">Total</th></tr></thead>
             <tbody>
                 {% for row in result.matrix.rows %}
@@ -88,8 +88,8 @@
 
 <section class="surface compact stacked" aria-labelledby="teams-title">
     <div class="section-heading"><h2 id="teams-title">Teams</h2><span class="hint">Each ticket counts for the team that owns it now.</span></div>
-    <div class="table-scroll">
-        <table class="data-table">
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="teams-title">
+        <table class="data-table report-matrix">
             <thead><tr><th scope="col">Team</th><th scope="col" class="num">Received</th><th scope="col" class="num">Open now</th><th scope="col" class="num">Overdue now</th><th scope="col" class="num">Median first response</th><th scope="col" class="num">Target met</th></tr></thead>
             <tbody>
                 {% for team in result.teams %}
@@ -109,7 +109,7 @@
 <div class="report-columns">
     <section class="surface compact" aria-labelledby="urgency-title">
         <h2 id="urgency-title">First response by urgency</h2>
-        <div class="table-scroll">
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="urgency-title">
             <table class="data-table">
                 <thead><tr><th scope="col">Urgency</th><th scope="col" class="num">Target</th><th scope="col" class="num">Tickets</th><th scope="col" class="num">Median</th><th scope="col" class="num">Target met</th></tr></thead>
                 <tbody>
@@ -123,7 +123,7 @@
     </section>
     <section class="surface compact" aria-labelledby="accuracy-title">
         <h2 id="accuracy-title">Routing accuracy by writing form</h2>
-        <div class="table-scroll">
+        <div class="table-scroll" tabindex="0" role="region" aria-labelledby="accuracy-title">
             <table class="data-table">
                 <thead><tr><th scope="col">Writing form</th><th scope="col" class="num">Reviewed</th><th scope="col" class="num">Correct</th><th scope="col" class="num">Accuracy</th></tr></thead>
                 <tbody>
@@ -144,7 +144,7 @@
         <span class="hint">{% if result.correction_count > result.corrections|length %}The latest {{ result.corrections|length }} of {{ result.correction_count }}. {% endif %}Tickets sorted out of Triage are not listed.</span>
     </div>
     {% if result.corrections %}
-    <div class="table-scroll">
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="corrections-title">
         <table class="data-table corrections">
             <thead><tr><th scope="col">Ticket</th><th scope="col">First route</th><th scope="col">Correct route</th><th scope="col">Reviewed by</th><th scope="col">When</th><th scope="col">Reason</th></tr></thead>
             <tbody>

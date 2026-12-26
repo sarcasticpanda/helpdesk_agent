@@ -3,6 +3,7 @@ import logging
 import secrets
 import time
 from contextlib import asynccontextmanager
+from urllib.parse import quote
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -38,15 +39,18 @@ PLAIN_ERRORS = {
 
 
 def safe_path(path: str) -> str:
-    """The request path for logs. A customer link is a secret, so it is never written out."""
-    return "/customer/…" if path.startswith("/customer/") else path
+    """The request path for logs. A customer link is a secret, so it is never written out.
+
+    The rest is percent-encoded, so a crafted path can't add spaces and fake "status=" or "user=" fields to the line.
+    """
+    return "/customer/..." if path.startswith("/customer/") else quote(path, safe="/")
 
 
 def plain_error(detail) -> str:
     """Show framework errors, such as a form with too many fields, in plain words."""
     text = str(detail)
-    if text.startswith(("Too many fields", "Too many files", "Part exceeded")):
-        return "This form sent more than expected. Reload the page and try again."
+    if text.startswith(("Too many fields", "Too many files", "Part exceeded", "Field exceeded")):
+        return "This form sent more than expected. Refresh the page and try again."
     return PLAIN_ERRORS.get(text, text)
 
 

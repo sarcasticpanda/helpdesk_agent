@@ -10,6 +10,7 @@ COPY = {
         "error_rate": "Too many attempts. Wait a few minutes and try again.",
         "error_not_found": "That page could not be found.", "error_address": "Check the link and try again.",
         "error_too_large": "This message is too large. Shorten it and send it again.",
+        "error_extra": "This form sent more than expected. Refresh the page and try again.",
         "error_server": "Something went wrong on our side. Try again in a moment.",
         "skip": "Skip to content", "staff": "Staff sign-in", "display_language": "Page language", "nav": "Main navigation",
         "meta": "Request and follow support in English, Hindi, and Bangla.",
@@ -37,6 +38,7 @@ COPY = {
         "error_rate": "बहुत बार कोशिश हो चुकी है। कुछ मिनट रुककर फिर से कोशिश करें।",
         "error_not_found": "यह पेज नहीं मिला।", "error_address": "लिंक जाँचकर फिर से कोशिश करें।",
         "error_too_large": "संदेश बहुत बड़ा है। छोटा करके फिर से भेजें।",
+        "error_extra": "इस फ़ॉर्म से उम्मीद से ज़्यादा जानकारी आई। पेज रीफ़्रेश करके दोबारा कोशिश करें।",
         "error_server": "हमारी तरफ़ से कुछ गड़बड़ हो गई। थोड़ी देर में फिर से कोशिश करें।",
         "skip": "मुख्य सामग्री पर जाएँ", "staff": "स्टाफ़ साइन इन", "display_language": "पेज की भाषा", "nav": "मुख्य मेनू",
         "meta": "अंग्रेज़ी, हिंदी या बांग्ला में सहायता माँगें और अपने टिकट की स्थिति देखें।",
@@ -64,6 +66,7 @@ COPY = {
         "error_rate": "অনেকবার চেষ্টা করা হয়েছে। কয়েক মিনিট পরে আবার চেষ্টা করুন।",
         "error_not_found": "এই পেজটি পাওয়া যায়নি।", "error_address": "লিংকটি ঠিক আছে কি না দেখে আবার চেষ্টা করুন।",
         "error_too_large": "বার্তাটি অনেক বড়। ছোট করে আবার পাঠান।",
+        "error_extra": "এই ফর্ম থেকে প্রত্যাশার চেয়ে বেশি তথ্য এসেছে। পেজটি রিলোড করে আবার চেষ্টা করুন।",
         "error_server": "আমাদের দিক থেকে একটা সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।",
         "skip": "মূল অংশে যান", "staff": "স্টাফ সাইন ইন", "display_language": "পেজের ভাষা", "nav": "মূল মেনু",
         "meta": "ইংরেজি, হিন্দি বা বাংলায় সহায়তা চান ও টিকিটের খোঁজ রাখুন।",
@@ -100,6 +103,7 @@ ERROR_KEYS = {
     "Method Not Allowed": "error_not_found",
     "Check the address and try again.": "error_address",
     "This request is too large.": "error_too_large",
+    "This form sent more than expected. Refresh the page and try again.": "error_extra",
     "Something went wrong on our side. Try again in a moment.": "error_server",
 }
 

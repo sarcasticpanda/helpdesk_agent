@@ -1,5 +1,7 @@
 """Saved replies: the starter set, admin-only changes, validation, and the choices a ticket gets."""
 
+import re
+
 import pytest
 
 from app.display import WRITING_FORMS
@@ -62,14 +64,17 @@ def test_admin_adds_edits_and_removes_a_reply(desk):
     admin, csrf = signed_in(app, "admin")
     form = {"csrf": csrf, "title": "Refund status", "body": HINGLISH, "writing_form": "hi-latin", "category": "billing", "team": "billing"}
     added = admin.post("/staff/replies", data=form, follow_redirects=False)
-    assert added.status_code == 303 and added.headers["location"].startswith("/staff/replies?saved=added#reply-")
+    assert added.status_code == 303 and added.headers["location"].startswith("/staff/replies?saved=added&at=")
     reply_id = int(added.headers["location"].rsplit("-", 1)[1])
+    assert added.headers["location"] == f"/staff/replies?saved=added&at={reply_id}#reply-{reply_id}"
     page = admin.get(added.headers["location"]).text
-    assert "Saved reply added." in page and "Refund status" in page and f'id="reply-{reply_id}"' in page
+    # The notice sits in the reply the page scrolls to, and takes focus there.
+    assert re.search(rf'<li id="reply-{reply_id}">\s*<p class="notice" role="status" tabindex="-1" autofocus>Saved reply added.</p>', page)
+    assert page.count("Saved reply added.") == 1 and "Refund status" in page
 
     form.update(title="Refund status check", team="")
     updated = admin.post(f"/staff/replies/{reply_id}", data=form, follow_redirects=False)
-    assert updated.status_code == 303 and updated.headers["location"] == f"/staff/replies?saved=updated#reply-{reply_id}"
+    assert updated.status_code == 303 and updated.headers["location"] == f"/staff/replies?saved=updated&at={reply_id}#reply-{reply_id}"
     saved = next(reply for reply in all_replies(database) if reply["id"] == reply_id)
     assert (saved["title"], saved["team"], saved["category"], saved["created_by"]) == ("Refund status check", None, "billing", staff(database, "admin")["id"])
 

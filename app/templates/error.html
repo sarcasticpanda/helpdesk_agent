@@ -9,7 +9,9 @@
     {% else %}
     <h1 id="error-title">Unable to open this page</h1>
     <p>{{ error }}</p>
-    <div class="page-actions"><a class="button primary" href="{{ '/staff/queues' if request.state.staff else '/' }}">{{ 'Back to queues' if request.state.staff else 'Go to support' }}</a></div>
+    {% if request.state.staff %}<div class="page-actions"><a class="button primary" href="/staff/queues">Back to queues</a></div>
+    {% elif request.url.path.startswith('/staff') %}<div class="page-actions"><a class="button primary" href="/staff/sign-in">Back to sign-in</a></div>
+    {% else %}<div class="page-actions"><a class="button primary" href="/">Go to support</a></div>{% endif %}
     {% endif %}
 </section>
 {% endblock %}

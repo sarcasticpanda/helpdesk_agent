@@ -6,8 +6,8 @@ A redesign of every screen for agents working against reply deadlines, saved rep
 
 New:
 
-- **Queues** show four counts at the top: first replies overdue, first replies due within an hour, unassigned tickets, and customers who wrote again. Each one filters the list. The list sorts by reply due time, newest or urgency, filters by writing form, urgency, category and deadline, and the search also reads message text. **Take next ticket** assigns you the unassigned ticket in your teams whose first reply is due soonest.
-- **Ticket page**: a fact bar with the labels, the model's confidence, the team, the owner and the reply clock; one message box for replies and internal notes; **Send reply** can also set the ticket to waiting or resolved in the same step (and nothing is sent if that status change is refused); typed text is kept in the browser until it is sent; Ctrl+Enter sends. Staff see who wrote each reply and note. Customers never see staff names.
+- **Queues** show four counts at the top: first replies overdue, first replies due soon (in the last 30% of the reply time, the same rule that turns a row amber), unassigned tickets, and customers who wrote again. Each one filters the list, and they cover the person's own teams. The list sorts by reply due time, newest or urgency, filters by writing form, urgency, category and deadline, and the search also reads message text. **Take next ticket** assigns you the unassigned ticket in your teams whose first reply is due soonest.
+- **Ticket page**: a fact bar with the labels, the model's confidence, the team, the owner and the reply clock; one message box for replies and internal notes; **Send reply** can also set the ticket to waiting or resolved in the same step (and nothing is sent if that status change is refused); typed text is kept in the browser until it is sent, remembers whether it was a reply or an internal note, and is cleared after a week or on sign-out; Ctrl+Enter sends. Staff see who wrote each reply and note. Customers never see staff names.
 - **Saved replies**: 25 ready-made replies, five topics in each of the five writing forms (English, Hindi, Hinglish, Bangla, Banglish). The ticket page offers the ticket's own writing form and category first, and **Insert** adds the text below what the agent typed without sending anything. Admins add, edit and remove replies under **Replies**, can keep a reply for one team, and a reply in the wrong script for its writing form is refused. Migration 005 adds the table.
 - **Show in English** translates one Hindi, Hinglish, Bangla or Banglish customer message for the agent, using the same models as drafts. Nothing is stored or shown to the customer.
 - **Reports** show tickets received, open and overdue, first-response target met and median, routing accuracy without Triage, tickets by writing form and category, a writing form by category table, a team table, first response by urgency, and the latest routing corrections. **Download CSV** exports the same tickets with a guard against spreadsheet formulas. Team members see only tickets they can open.
@@ -18,14 +18,28 @@ Changed:
 - Routing, people, notifications, import, account, sign-in and error pages show each error inside the form it belongs to, keep what was typed, and move focus to it. The add-rule form is folded away until needed, and a rule needs a destination.
 - The customer form explains what happens next, and the ticket page shows the ticket number, a status label for screen readers and the private link.
 - Customer text written in Hindi or Bangla is marked with its language, so screen readers and fonts treat it correctly.
+- On a phone, the four queue counts sit in one row, the less used filters fold under **More filters**, and the first ticket shows without scrolling. The report tables scroll sideways and can be reached with the keyboard.
+- Removing a team member, a saved reply, or a routing or share rule asks first. Save notices show next to what was saved, in the team card or the saved reply, and take focus, also when the page opens at an anchor.
+- People who see a ticket only because it was shared no longer get an ownership box they can't use, and a pending approval links straight to the decision.
+- Switching the support form's language keeps what the customer typed. The customer page shows the status next to the ticket number and stops saying the request was received once the team has answered.
+- The sign-in page links to the support form instead of to itself. Error pages offer sign-in, queues or the support form, depending on who is looking. Someone with a temporary password sees only Account and Sign out.
 
 Fixed:
 
 - A ticket that describes no problem, such as "Please help", now leaves category and urgency undetermined instead of guessing Urgent.
+- More hacked-account reports reach Security as urgent: hacked email, social and payment accounts, hacked phones, laptops and websites, "I think I have been hacked" in all three scripts, unauthorised logins, and "my password was changed by someone". A report after a "What is this?" or "ye kya hai?" is no longer read as a question. Tips and learning, such as "a life hack for my phone" or "hack karna seekhna hai", don't escalate, and none of the 1,065 labelled tickets changed.
 - Hindi and Bangla drafts were thrown away as "repeats itself", because words were split at every vowel sign. They now use the classifier's word splitter.
 - Logs no longer contain customer ticket links, and a failed sign-in no longer logs the typed username. A server error page keeps its request id and security headers.
 - `/health` reports when the database is down. The reply clock stops on tickets closed without a reply. Follow-ups on unassigned tickets notify the team. A replaced customer link survives a page refresh and opens in the ticket's language. Passwords of deactivated people can't be reset.
 - Wording from two more bilingual AI reviews: Hinglish saved replies apologise with "hum maafi chahte hain", the crash reply asks for the phone model, and two Bangla error lines say what the English says.
+- Sign-in limits counted every attempt from an address, so ten sign-ins in ten minutes, even good ones, locked out everyone behind that address. Now only failures count: 10 for one username or 50 for one address in 10 minutes, and a burst of parallel guesses can't get past that.
+- A crafted address could add fake fields to the request log line. Logged paths are now percent-encoded.
+- Reloading the page after a password reset issued a second temporary password. A failed edit on the People page lost the team changes that were typed.
+- A team lead could add an admin to their team or remove one. Only admins can now. Deactivating someone takes them out of every team, the checkbox now says so, and an inactive person can't be put in a team.
+- A Hinglish or Banglish message with an English subject, such as "Payment issue", was labelled English. Common Hinglish and Banglish grammar words now count as evidence. The measured accuracy is unchanged.
+- A kept draft could come back as a reply after it was written as an internal note. Show in English keeps the message box's text, mode and next status.
+- An internal note could hide a customer who was waiting for an answer. Labels set by the routing rules say Set by routing, approval requests are not offered on resolved tickets, and the Mixed or uncertain writing filter finds mixed-script tickets.
+- Every CSV cell is quoted, so a semicolon can't start a formula. The "form sent more than expected" error is translated on customer pages, and the copy-link button says what to do when the browser can't copy.
 
 ## 1.0.0 — assessment release
 

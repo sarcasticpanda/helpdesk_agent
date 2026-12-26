@@ -3,6 +3,7 @@ import json
 import pytest
 
 from app.classification import Classifier, detect_script, load_sample_rows
+from app.settings import Settings
 
 
 def sample(sample_id, body, language, category, urgency, *, split="train", group=None):
@@ -78,3 +79,27 @@ def test_group_cannot_cross_splits(tmp_path):
 
     with pytest.raises(ValueError, match="crosses splits"):
         load_sample_rows(dataset)
+
+
+@pytest.fixture(scope="module")
+def trained():
+    settings = Settings.load()
+    return Classifier(settings.samples, extra=settings.training_extra)
+
+
+@pytest.mark.parametrize("subject", ["", "help", "Account hacked", "Please help", "Login problem"])
+def test_code_mixed_hinglish_reads_as_hindi_whatever_the_english_subject(trained, subject):
+    # The README walkthrough message: Hindi grammar with English nouns. It must not read as English.
+    result = trained.predict(subject, "mera account hack ho gaya, please help")
+    assert (result.language, result.script) == ("hi", "latin")
+    assert result.language_confidence >= 0.55
+
+
+@pytest.mark.parametrize(("subject", "body", "language"), [
+    ("hacked", "my account was hacked, please help", "en"),
+    ("Office in Ho Chi Minh", "Our Ho Chi Minh office printer is broken since Monday", "en"),
+    ("refund", "amar taka kete geche kintu order hoyni", "bn"),
+    ("search thoda slow h", "customer list me search karne pe 4-5 sec lagta h. kaam chal raha h", "hi"),
+])
+def test_grammar_words_do_not_pull_other_messages_off_course(trained, subject, body, language):
+    assert trained.predict(subject, body).language == language

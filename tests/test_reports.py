@@ -240,7 +240,7 @@ def test_invalid_dates_show_the_error_next_to_the_filter(desk, query, message, f
     for path in ("/staff/reports", "/staff/reports.csv"):
         response = agent.get(f"{path}?{query}")
         assert response.status_code == 422 and response.headers["content-type"].startswith("text/html")
-        assert '<p class="notice error" role="alert" id="date-error">' + str(escape(message)) in response.text
+        assert '<p class="notice error" role="alert" id="date-error" tabindex="-1" autofocus>' + str(escape(message)) in response.text
         assert 'action="/staff/reports"' in response.text and "Dates are in UTC." in response.text  # the reports page, not the error page
         for field in ("start", "end"):
             marked = re.search(rf'name="{field}" value="[^"]*" aria-invalid="true" aria-describedby="date-error"', response.text)

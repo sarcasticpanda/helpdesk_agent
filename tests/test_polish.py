@@ -32,7 +32,7 @@ def test_crashes_keep_security_headers_and_never_log_a_customer_link(desk, caplo
     assert response.status_code == 500 and "Something went wrong on our side" in response.text
     assert response.headers["X-Request-ID"] and "default-src 'self'" in response.headers["Content-Security-Policy"]
     logged = "\n".join(record.getMessage() for record in caplog.records)
-    assert token not in logged and "path=/customer/…" in logged
+    assert token not in logged and "path=/customer/..." in logged
 
 
 def test_framework_errors_use_plain_words(desk):
@@ -142,3 +142,11 @@ def test_import_survives_lone_surrogates_and_huge_numbers(desk):
     huge = '{"messages": [' + "1" * 5000 + "]}"
     refused = admin.post("/staff/import", data={"csrf": csrf, "payload": huge})
     assert refused.status_code == 422 and "valid UTF-8 JSON" in refused.text
+
+
+def test_a_crafted_path_cannot_add_fields_to_the_request_log(desk, caplog):
+    app, _, _ = desk
+    with caplog.at_level(logging.INFO, logger="helpdesk"):
+        TestClient(app).get("/qa-logtest%20status=303%20user=admin")
+    line = next(record.getMessage() for record in caplog.records if "qa-logtest" in record.getMessage())
+    assert "path=/qa-logtest%20status%3D303%20user%3Dadmin " in line and line.count(" status=") == 1 and line.count(" user=") == 1

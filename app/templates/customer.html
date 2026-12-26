@@ -5,12 +5,11 @@
     {% include '_language_picker.html' %}
     <div class="page-heading">
         <div>
-            <p class="muted small ticket-number">{{ customer_copy.reference }} <span class="reference">{{ ticket.reference }}</span></p>
+            <p class="muted small ticket-number">{{ customer_copy.reference }} <span class="reference">{{ ticket.reference }}</span> <span class="tag status-tag{% if ticket.status == 'resolved' %} resolved{% endif %}"><span class="visually-hidden">{{ customer_copy.status }}: </span>{{ customer_copy.get(ticket.status, statuses[ticket.status]) }}</span></p>
             <h1 class="customer-subject"{{ text_attrs(ticket.subject) }}>{{ ticket.subject }}</h1>
         </div>
-        <p class="tag{% if ticket.status == 'resolved' %} resolved{% endif %}"><span class="visually-hidden">{{ customer_copy.status }}: </span>{{ customer_copy.get(ticket.status, statuses[ticket.status]) }}</p>
     </div>
-    {% if ticket.status != 'resolved' %}<p class="lead-note">{{ customer_copy.received }}</p>{% endif %}
+    {% if ticket.status != 'resolved' and not messages|selectattr('author', 'equalto', 'agent')|list %}<p class="lead-note">{{ customer_copy.received }}</p>{% endif %}
     <div class="receipt-bar">
         <div class="receipt-text"><strong>{{ customer_copy.link_title }}</strong><p>{{ customer_copy.private }}</p></div>
         <button class="button secondary" type="button" data-copy-link data-copied="{{ customer_copy.copied }}" data-fallback="{{ customer_copy.copy_fallback }}" hidden>{{ customer_copy['copy'] }}</button>

@@ -28,16 +28,18 @@ def team_choices(form) -> dict[str, str]:
     return {key[len("team_"):]: form_text(form, key) for key in form.keys() if key.startswith("team_")}
 
 
-def people_page(request: Request, *, error=None, error_at=None, draft=None, saved=None, issued=None, unled=()):
+def people_page(request: Request, *, error=None, error_at=None, draft=None, saved=None, saved_team=None, issued=None, unled=()):
     """The directory. ``error_at`` names the form an error came from (``add``, ``person-3``, ``team-billing``)."""
     staff = require_staff(request)
     with database(request).connect() as db:
         people = directory(db)
         rosters = {team: team_roster(db, team) for team in TEAMS}
     # Agents first: admins already see every ticket, so they rarely need a team.
-    candidates = {team: sorted((person for person in people if person["active"] and team not in person["teams"]),
-                               key=lambda person: (person["role"] == "admin", person["name"].lower())) for team in TEAMS}
     is_admin = staff["role"] == "admin"
+    # Leads add plain agents only. Admins are managed by admins.
+    candidates = {team: sorted((person for person in people if person["active"] and team not in person["teams"]
+                                and (is_admin or person["role"] == "agent")),
+                               key=lambda person: (person["role"] == "admin", person["name"].lower())) for team in TEAMS}
     manages = set(TEAMS) if is_admin else {team for team, role in staff["teams"].items() if role == "lead"}
     # Admins edit agents, and only the owner also edits admins. Every other row is read-only.
     editable = {person["id"] for person in people if is_admin and (person["role"] == "agent" or staff["is_owner"])}
@@ -48,13 +50,14 @@ def people_page(request: Request, *, error=None, error_at=None, draft=None, save
     leaderless = [team for team in TEAMS if team in unled and all(member["role"] != "lead" for member in rosters[team])]
     return page(request, "people.html", status=422 if error else 200, people=people, rosters=rosters, roles=ROLES,
                 candidates=candidates, error=error, error_at=error_at, error_field=FIELD_ERRORS.get(error) if error_at else None,
-                draft=draft or {}, saved=saved, issued=issued, manages=manages, editable=editable, leaderless=leaderless)
+                draft=draft or {}, saved=saved, saved_team=saved_team if saved_team in TEAMS else None, issued=issued, manages=manages, editable=editable, leaderless=leaderless)
 
 
 def saved_redirect(saved: str, unled: list[str], anchor: str = "") -> RedirectResponse:
     """Back to the directory with the saved notice, naming any team the change left without a lead."""
     warning = f"&unled={','.join(unled)}" if unled else ""
-    return RedirectResponse(f"/staff/people?saved={saved}{warning}{anchor}", 303)
+    team = f"&team={anchor.removeprefix('#team-')}" if anchor.startswith("#team-") else ""
+    return RedirectResponse(f"/staff/people?saved={saved}{warning}{team}{anchor}", 303)
 
 
 async def people_action(request: Request, action, *, max_fields: int = 16, place: str | None = None, keep_input: bool = False):
@@ -72,13 +75,15 @@ async def people_action(request: Request, action, *, max_fields: int = 16, place
     try:
         return await run_in_threadpool(run), None
     except Invalid as exc:
-        typed = {key: form_text(form, key) for key in ("username", "display_name", "role")} | {"teams": team_choices(form)}
+        typed = {key: form_text(form, key) for key in ("username", "display_name", "role")} | {
+            "teams": team_choices(form), "active": form_text(form, "active") == "on"}
         return None, people_page(request, error=str(exc), error_at=place, draft=typed if keep_input else None)
 
 
 @router.get("/staff/people")
-def people_directory(request: Request, saved: str = "", unled: str = ""):
-    return people_page(request, saved=SAVED.get(saved), unled=unled.split(","))
+def people_directory(request: Request, saved: str = "", unled: str = "", team: str = ""):
+    # "team" names the card just changed, so its notice shows in that card, where the page scrolls to.
+    return people_page(request, saved=SAVED.get(saved), saved_team=team, unled=unled.split(","))
 
 
 @router.post("/staff/people")
@@ -99,7 +104,7 @@ async def edit_person(request: Request, user_id: int):
         return update_person(db, staff, user_id, form_text(form, "display_name"), form_text(form, "role"),
                              form_text(form, "active") == "on", team_choices(form))
 
-    unled, failure = await people_action(request, action, max_fields=24, place=f"person-{user_id}")
+    unled, failure = await people_action(request, action, max_fields=24, place=f"person-{user_id}", keep_input=True)
     return failure or saved_redirect("person", unled)
 
 
