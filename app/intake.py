@@ -26,6 +26,8 @@ class Submission:
     body: str
     source: str = "web"
     external_id: str | None = None
+    # The integration the ticket came in through (see app/integrations.py). Its external_id is unique per connection.
+    connection_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -60,10 +62,13 @@ def create_ticket(database: Database, classifier: Classifier, submission: Submis
     prediction = classifier.predict(submission.subject, submission.body)
     with database.connect(write=True) as db:
         if submission.external_id:
+            # An import's id is unique per source; a connection's id is unique within that connection.
+            where, key = (("source = ? AND external_id = ?", submission.source) if submission.connection_id is None
+                          else ("connection_id = ? AND connection_external_id = ?", submission.connection_id))
             existing = db.execute(
                 "SELECT reference, queue, email, subject, body FROM tickets JOIN messages ON tickets.id = messages.ticket_id "
-                "WHERE source = ? AND external_id = ? ORDER BY messages.id LIMIT 1",
-                (submission.source, submission.external_id),
+                f"WHERE {where} ORDER BY messages.id LIMIT 1",
+                (key, submission.external_id),
             ).fetchone()
             if existing:
                 if (existing["email"], existing["subject"], existing["body"]) != (submission.email, submission.subject, submission.body):
@@ -75,13 +80,16 @@ def create_ticket(database: Database, classifier: Classifier, submission: Submis
         reference = f"HD-{secrets.token_hex(5).upper()}"
         token = secrets.token_urlsafe(32)
         created_at = utc_now().isoformat()
+        # tickets.external_id keeps import and sample ids; a connection's own id has its own column.
+        import_id, connection_ref = (submission.external_id, None) if submission.connection_id is None else (None, submission.external_id)
         cursor = db.execute(
             "INSERT INTO tickets(reference, access_hash, source, external_id, email, subject, language, script, "
-            "category, urgency, prediction, initial_queue, queue, routing_reason, routing_revision, created_at, due_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (reference, digest(token), submission.source, submission.external_id, submission.email, submission.subject,
+            "category, urgency, prediction, initial_queue, queue, routing_reason, routing_revision, created_at, due_at, "
+            "connection_id, connection_external_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (reference, digest(token), submission.source, import_id, submission.email, submission.subject,
              labels.language, labels.script, labels.category, labels.urgency, json.dumps(asdict(prediction)),
-             decision.queue, decision.queue, decision.reason, policy.revision, created_at, first_response_due(created_at, labels.urgency)),
+             decision.queue, decision.queue, decision.reason, policy.revision, created_at, first_response_due(created_at, labels.urgency),
+             submission.connection_id, connection_ref),
         )
         db.execute(
             "INSERT INTO messages(ticket_id, author, visibility, body, created_at) VALUES (?, 'customer', 'public', ?, ?)",

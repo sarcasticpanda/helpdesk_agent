@@ -1,0 +1,112 @@
+{% extends 'base.html' %}
+{# An error belongs to one form ("place"): it shows inside that form, and the field it is about points to it. #}
+{% macro form_error(place) %}{% if error and error_at == place %}<p class="notice error" id="{{ place }}-error" role="alert" tabindex="-1" autofocus>{{ error }}</p>{% endif %}{% endmacro %}
+{% macro invalid(place) %}{% if error and error_at == place %} aria-invalid="true"{% endif %}{% endmacro %}
+{% set event_names = {'ticket.replied': 'Agent reply', 'ticket.status_changed': 'Status change'} %}
+{% set delivery_states = {'sent': ('Sent', 'resolved'), 'pending': ('Waiting', 'status-pending'), 'failed': ('Failed', 'urgent')} %}
+{% block title %}Integrations · Deskline{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <div>
+        <h1>Integrations</h1>
+        <p class="muted">Connect a website chat box, a WhatsApp or Telegram bot, an email forwarder, or a mobile app. Each connection has its own API key, creates tickets that are routed like any other, and sees only its own tickets. Give it a webhook address and agent replies go back to it, so it can pass them to the customer.</p>
+    </div>
+    <div class="page-actions"><a class="button secondary" href="{{ guide_url }}" target="_blank" rel="noopener noreferrer">API guide</a><a class="button primary" href="#add-connection">Add connection</a></div>
+</div>
+{% if notice %}<p class="notice" role="status" tabindex="-1" autofocus>{{ notice }}</p>{% endif %}
+{% if not error_at %}{% include '_error.html' %}{% endif %}
+{% if issued %}
+<div class="notice credential" role="status" tabindex="-1" autofocus data-clean-url="/staff/integrations">
+    {% if issued.kind == 'key' %}
+    <p><strong>Connection added: {{ issued.name }}.</strong> Copy this API key now and keep it on your server. It is shown only once. If it is lost, revoke the connection and add a new one.</p>
+    {% else %}
+    <p><strong>{{ 'New signing secret' if issued.replaced else 'Webhook address saved' }} for {{ issued.name }}.</strong> Copy this signing secret now. It is shown only once. Your system uses it to check that each delivery really came from Deskline.</p>
+    {% endif %}
+    <p><code class="secret">{{ issued.value }}</code></p>
+</div>
+{% endif %}
+
+<section aria-labelledby="connections-heading">
+    <h2 id="connections-heading" class="section-title">Connections</h2>
+    {% for connection in connections %}
+    {% set place = 'webhook-' ~ connection.id %}
+    <article class="surface compact{{ " stacked" if not loop.first }}" id="connection-{{ connection.id }}" aria-labelledby="connection-{{ connection.id }}-name">
+        <div class="section-heading">
+            <h3 id="connection-{{ connection.id }}-name">{{ connection.name }}</h3>
+            {% if connection.revoked_at %}<span class="tag muted-tag">Revoked</span>{% else %}<span class="tag resolved">Active</span>{% endif %}
+        </div>
+        <p class="muted small">Key <code>{{ connection.key_prefix }}…</code> · Added {{ when(connection.created_at) }}{% if connection.created_by_name %} by {{ connection.created_by_name }}{% endif %} · {% if connection.last_used_at %}Last used {{ when(connection.last_used_at) }}{% else %}Not used yet{% endif %} · {{ connection.tickets }} ticket{{ 's' if connection.tickets != 1 }}</p>
+        {% if connection.revoked_at %}
+        <p class="muted small">Revoked {{ when(connection.revoked_at) }}. Its key no longer works, and nothing is sent to it.</p>
+        {% else %}
+        <form class="fields" method="post" action="/staff/integrations/{{ connection.id }}/webhook">
+            {{ form_error(place) }}
+            <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+            <label>Webhook address<input name="webhook_url" type="url" maxlength="500" autocomplete="off" spellcheck="false" placeholder="https://example.com/deskline/webhook" value="{{ typed.webhook_url if error_at == place else (connection.webhook_url or '') }}" aria-describedby="{{ place ~ '-error ' if error_at == place }}{{ place }}-hint"{{ invalid(place) }}><span class="hint" id="{{ place }}-hint">Deskline posts each agent reply and status change here as signed JSON. Leave it empty to stop sending.</span></label>
+            <div class="form-action">
+                <button class="button primary">Save webhook address</button>
+                {% if connection.webhook_url %}<button class="button secondary" formaction="/staff/integrations/{{ connection.id }}/secret" formnovalidate data-confirm="Make a new signing secret for {{ connection.name }}? The current secret stops working from the next delivery.">New signing secret</button>{% endif %}
+                <button class="button danger-text" formaction="/staff/integrations/{{ connection.id }}/revoke" formnovalidate data-confirm="Revoke {{ connection.name }}? Its key stops working at once, and its waiting deliveries are not sent. This can’t be undone.">Revoke connection</button>
+            </div>
+        </form>
+        {% if connection.pending or connection.failed %}<p class="muted small">Deliveries: {{ connection.pending }} waiting, {{ connection.failed }} failed. See Recent deliveries below.</p>{% endif %}
+        {% endif %}
+    </article>
+    {% else %}
+    <div class="surface empty-state">
+        <h2>No connections yet</h2>
+        <p>A connection lets another system, such as a chat box on your website or a WhatsApp bot, create tickets for its customers and get agent replies back to pass on. Add one below to get its API key, then read the <a href="{{ guide_url }}" target="_blank" rel="noopener noreferrer">API guide</a>.</p>
+    </div>
+    {% endfor %}
+</section>
+
+<section class="surface compact stacked" id="add-connection" aria-labelledby="add-heading">
+    <h2 id="add-heading">Add connection</h2>
+    <form class="fields" method="post" action="/staff/integrations">
+        {{ form_error('add') }}
+        <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+        <label>Name<input name="name" maxlength="60" required autocomplete="off" value="{{ typed.name if error_at == 'add' else '' }}" aria-describedby="{{ 'add-error ' if error_at == 'add' }}add-hint"{{ invalid('add') }}><span class="hint" id="add-hint">Name the system, such as Website chat or WhatsApp bot. Agents see this name on the tickets it creates.</span></label>
+        <div class="form-action"><button class="button primary">Add connection</button></div>
+    </form>
+</section>
+
+<details class="surface compact stacked disclosure" id="quick-start">
+    <summary><h2>How a system connects</h2></summary>
+    <p class="muted small">Keep the key on your server. Never put it in a web page or a mobile app, where anyone can read it.</p>
+    <p class="muted small">Create a ticket with a POST to <code>{{ api_base }}/tickets</code>. The answer has the ticket reference and a private link to give the customer. Read the conversation with a GET on <code>{{ api_base }}/tickets/</code> and the reference, and add a customer message with a POST to its <code>/messages</code>.</p>
+    <pre>curl {{ api_base }}/tickets \
+  -H "Authorization: Bearer YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"email": "customer@example.com", "subject": "Cannot sign in", "body": "My account is locked.", "external_id": "chat-1001"}'</pre>
+    <p class="muted small">With a webhook address, each delivery carries an <code>X-Deskline-Signature</code> header. Check it with the signing secret before you trust the event. The <a href="{{ guide_url }}" target="_blank" rel="noopener noreferrer">API guide</a> has every field, error, and a signature check you can copy.</p>
+</details>
+
+<section class="surface stacked" id="deliveries" aria-labelledby="deliveries-heading">
+    <div class="section-heading"><h2 id="deliveries-heading">Recent deliveries</h2><span class="muted small">Last 50, newest first</span></div>
+    <p class="muted small">A delivery that fails is tried again after 1 minute, 5 minutes, 30 minutes, 2 hours, and 6 hours, then marked failed.</p>
+    {% if deliveries %}
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="deliveries-heading">
+        <table class="data-table">
+            <thead><tr><th scope="col">Time</th><th scope="col">Connection</th><th scope="col">Event</th><th scope="col">Ticket</th><th scope="col">Status</th><th scope="col" class="num">Attempts</th><th scope="col">Last error</th><th scope="col">Action</th></tr></thead>
+            <tbody>
+                {% for delivery in deliveries %}
+                {% set state = delivery_states[delivery.status] %}
+                <tr>
+                    <td class="small">{{ when(delivery.created_at) }}</td>
+                    <td>{{ delivery.connection }}</td>
+                    <td>{{ event_names[delivery.event] }}</td>
+                    <td><a href="/staff/tickets/{{ delivery.reference }}">{{ delivery.reference }}</a></td>
+                    <td><span class="tag {{ state[1] }}">{{ state[0] }}</span>{% if delivery.status == 'pending' and delivery.attempts %}<span class="hint">Next try {{ when(delivery.next_attempt_at) }}</span>{% endif %}</td>
+                    <td class="num">{{ delivery.attempts }}</td>
+                    <td class="small">{{ delivery.last_error or '' }}</td>
+                    <td>{% if delivery.status == 'failed' and delivery.can_send %}<form method="post" action="/staff/integrations/deliveries/{{ delivery.id }}/retry"><input type="hidden" name="csrf" value="{{ request.state.csrf }}"><button class="button secondary small-button" aria-label="Retry delivery to {{ delivery.connection }} for {{ delivery.reference }} now">Retry now</button></form>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="quiet-state small">No deliveries yet. They appear here when an agent replies to, or changes the status of, a ticket from a connection with a webhook address.</p>
+    {% endif %}
+</section>
+{% endblock %}
