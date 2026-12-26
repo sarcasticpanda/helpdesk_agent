@@ -72,4 +72,18 @@ def text_attrs(text: str | None) -> Markup:
     return Markup(' dir="auto" lang="{0}"').format(language) if language else Markup(' dir="auto"')
 
 
-TEMPLATE_HELPERS = {"when": when, "ago": ago, "writing_form": writing_form, "utc_text": utc_text, "text_attrs": text_attrs}
+def icon(name: str, label: str = "") -> Markup:
+    """A Phosphor icon from ``/static/icons.svg``. Decorative unless a label is given, which screen readers then read."""
+    if label:
+        return Markup('<svg class="icon" role="img" aria-label="{1}"><use href="/static/icons.svg#{0}"></use></svg>').format(name, label)
+    return Markup('<svg class="icon" aria-hidden="true" focusable="false"><use href="/static/icons.svg#{0}"></use></svg>').format(name)
+
+
+def initials(name: str | None) -> str:
+    """Up to two letters for an avatar: ``Support agent`` gives ``SA``, ``admin`` gives ``A``."""
+    words = [word for word in (name or "").replace("_", " ").split() if word[:1].isalnum()]
+    return "".join(word[0] for word in words[:2]).upper() or "?"
+
+
+TEMPLATE_HELPERS = {"when": when, "ago": ago, "writing_form": writing_form, "utc_text": utc_text, "text_attrs": text_attrs,
+                    "icon": icon, "initials": initials}

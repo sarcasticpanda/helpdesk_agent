@@ -93,7 +93,7 @@ def test_agents_read_the_list_but_cannot_change_it(desk):
     agent, csrf = signed_in(app, "agent")
     page = agent.get("/staff/replies")
     assert page.status_code == 200 and "Secure a hacked account" in page.text and "Bangla (Bengali script)" in page.text
-    assert '<a href="/staff/replies" aria-current="page">Replies</a>' in page.text
+    assert '<a href="/staff/replies" aria-current="page">' in page.text and '<span>Replies</span></a>' in page.text
     # Hindi and Bangla bodies carry their language, so browsers pick the right font and screen readers the right voice.
     assert 'class="reply-preview" aria-hidden="true" dir="auto" lang="bn"' in page.text and 'dir="auto" lang="hi"' in page.text
     assert 'id="new-reply"' not in page.text and 'action="/staff/replies' not in page.text and 'name="body"' not in page.text

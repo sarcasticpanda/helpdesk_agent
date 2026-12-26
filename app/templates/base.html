@@ -4,47 +4,72 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="{{ customer_copy.meta if customer_copy is defined else 'Request and follow support in English, Hindi, and Bangla.' }}">
+    <meta name="color-scheme" content="light dark">
     <title>{% block title %}Deskline Helpdesk{% endblock %}</title>
+    <link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/static/main.css">
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     <script src="/static/local-time.js" defer></script>
     {% set staff_view = request.state.staff and customer_copy is not defined %}
     {% if staff_view %}<script src="/static/staff.js" defer></script>{% endif %}
 </head>
-<body{% if staff_view %} class="staff-ui"{% endif %}>
+<body class="{{ 'staff-ui' if staff_view else 'public-ui' }}">
     <a class="skip" href="#main">{{ customer_copy.skip if customer_copy is defined else 'Skip to content' }}</a>
-    <header class="masthead">
+{% if staff_view %}
+{% set staff = request.state.staff %}
+{% set path = request.url.path %}
+    <div class="app-shell">
+        <header class="sidebar">
+            <div class="sidebar-head">
+                <a class="brand" href="/staff/queues"><span class="brand-mark" aria-hidden="true">D</span>Deskline</a>
+                <button class="menu-toggle" type="button" aria-controls="sidebar-body" aria-expanded="true" hidden>{{ icon('list') }}<span class="visually-hidden">Menu</span></button>
+            </div>
+            <div class="sidebar-body" id="sidebar-body">
+                {% if not staff.must_change_password %}{# a temporary password only opens Account, so the other links would bounce back #}
+                <nav class="nav-links" aria-label="Main navigation">
+                    <a href="/staff/queues" {% if path.startswith('/staff/queues') or path.startswith('/staff/tickets') %}aria-current="page"{% endif %}>{{ icon('tray') }}<span>Queues</span></a>
+                    <a href="/staff/notifications" {% if path == '/staff/notifications' %}aria-current="page"{% endif %}>{{ icon('bell') }}<span>Notifications</span>{% if unread %}<span class="count-badge" aria-label="{{ unread }} unread">{{ unread if unread < 100 else '99+' }}</span>{% endif %}</a>
+                    <a href="/staff/replies" {% if path.startswith('/staff/replies') %}aria-current="page"{% endif %}>{{ icon('chat-centered-text') }}<span>Replies</span></a>
+                    <a href="/staff/import" {% if path == '/staff/import' %}aria-current="page"{% endif %}>{{ icon('tray-arrow-down') }}<span>Import</span></a>
+                    <a href="/staff/reports" {% if path == '/staff/reports' %}aria-current="page"{% endif %}>{{ icon('chart-bar') }}<span>Reports</span></a>
+                    <a href="/staff/people" {% if path == '/staff/people' %}aria-current="page"{% endif %}>{{ icon('users-three') }}<span>People</span></a>
+                    {% if staff.role == 'admin' %}
+                    <p class="nav-section">Admin</p>
+                    <a href="/staff/routing" {% if path == '/staff/routing' %}aria-current="page"{% endif %}>{{ icon('arrows-split') }}<span>Routing</span></a>
+                    {% endif %}
+                </nav>
+                {% endif %}
+                <div class="nav-account">
+                    <a class="account-link" href="/staff/account" {% if path == '/staff/account' %}aria-current="page"{% endif %}>
+                        <span class="avatar" aria-hidden="true">{{ initials(staff.name) }}</span>
+                        <span class="account-text"><span class="account-name">{{ staff.name }}</span><span class="account-role">{{ 'Admin' if staff.role == 'admin' else 'Agent' }}</span></span>
+                    </a>
+                    <form class="signout" method="post" action="/staff/sign-out">
+                        <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                        <button class="nav-button" title="Sign out">{{ icon('sign-out') }}<span>Sign out</span></button>
+                    </form>
+                </div>
+            </div>
+        </header>
+{% else %}
+    <header class="topbar">
         <nav class="shell navigation" aria-label="{{ customer_copy.nav if customer_copy is defined else 'Main navigation' }}">
             <a class="brand" href="{{ '/?lang=' + customer_language if customer_copy is defined else ('/staff/queues' if request.state.staff else '/') }}"><span class="brand-mark" aria-hidden="true">D</span>Deskline</a>
-            {% if request.state.staff and customer_copy is not defined %}
-            {% set path = request.url.path %}
-            {% if not request.state.staff.must_change_password %}{# a temporary password only opens Account, so the other links would bounce back #}
-            <div class="nav-links">
-                <a href="/staff/queues" {% if path.startswith('/staff/queues') or path.startswith('/staff/tickets') %}aria-current="page"{% endif %}>Queues</a>
-                <a href="/staff/replies" {% if path.startswith('/staff/replies') %}aria-current="page"{% endif %}>Replies</a>
-                <a href="/staff/notifications" {% if path == '/staff/notifications' %}aria-current="page"{% endif %}>Notifications{% if unread %}<span class="count-badge" aria-label="{{ unread }} unread">{{ unread if unread < 100 else '99+' }}</span>{% endif %}</a>
-                <a href="/staff/import" {% if path == '/staff/import' %}aria-current="page"{% endif %}>Import</a>
-                <a href="/staff/reports" {% if path == '/staff/reports' %}aria-current="page"{% endif %}>Reports</a>
-                <a href="/staff/people" {% if path == '/staff/people' %}aria-current="page"{% endif %}>People</a>
-                {% if request.state.staff.role == 'admin' %}<a href="/staff/routing" {% if path == '/staff/routing' %}aria-current="page"{% endif %}>Routing</a>{% endif %}
-            </div>
-            {% endif %}
-            <div class="nav-account">
-                <a class="account-link" href="/staff/account" title="{{ request.state.staff.name }}" {% if path == '/staff/account' %}aria-current="page"{% endif %}>{{ request.state.staff.name }}</a>
-                <form class="signout" method="post" action="/staff/sign-out">
-                    <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
-                    <button class="nav-button">Sign out</button>
-                </form>
-            </div>
-            {% elif request.url.path == '/staff/sign-in' %}
-            <a class="nav-button" href="/">Request support</a>
+            <div class="topbar-links">
+            {% if request.url.path == '/staff/sign-in' %}
+                <a class="nav-button" href="/">Request support</a>
             {% else %}
-            <a class="nav-button{{ ' quiet-link' if customer_copy is defined }}" href="{{ '/staff/queues' if request.state.staff else '/staff/sign-in' }}">{{ customer_copy.staff if customer_copy is defined else 'Staff sign-in' }}</a>
+                <a class="nav-button{{ ' quiet-link' if customer_copy is defined }}" href="{{ '/staff/queues' if request.state.staff else '/staff/sign-in' }}">{{ customer_copy.staff if customer_copy is defined else 'Staff sign-in' }}</a>
             {% endif %}
+            </div>
         </nav>
     </header>
-    <main class="shell main" id="main">
-        {% block content %}{% endblock %}
-    </main>
+{% endif %}
+        <main class="{{ 'main' if staff_view else 'shell main' }}" id="main">
+            {% block content %}{% endblock %}
+        </main>
+{% if staff_view %}
+    </div>
+{% endif %}
 </body>
 </html>

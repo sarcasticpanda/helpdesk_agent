@@ -94,6 +94,30 @@ if (toggle) {
     toggle.addEventListener('click', () => show(toggle.getAttribute('aria-expanded') !== 'true'));
 }
 
+// On a narrow screen the sidebar folds into a top bar with a Menu button. Without JavaScript it stays open.
+const menu = document.querySelector('.menu-toggle');
+if (menu) {
+    const sidebar = menu.closest('.sidebar');
+    const narrow = window.matchMedia('(max-width: 960px)');
+    const open = (yes) => {
+        sidebar.classList.toggle('menu-closed', !yes);
+        menu.setAttribute('aria-expanded', String(yes));
+    };
+    const fit = () => {
+        menu.hidden = !narrow.matches;
+        open(!narrow.matches);
+    };
+    fit();
+    narrow.addEventListener('change', fit);
+    menu.addEventListener('click', () => open(menu.getAttribute('aria-expanded') !== 'true'));
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && narrow.matches && menu.getAttribute('aria-expanded') === 'true') {
+            open(false);
+            menu.focus();
+        }
+    });
+}
+
 // A page that answers a form (a new temporary password, for example) swaps its address for the plain page,
 // so reloading it shows the page again instead of sending the form a second time.
 const clean = document.querySelector('[data-clean-url]');
