@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends 'portal_base.html' if customer_copy is defined else 'base.html' %}
 {% block title %}{{ customer_copy.error_title if customer_copy is defined else 'Unable to open this page' }} · Deskline{% endblock %}
 {% block content %}
 <section class="surface error-panel" aria-labelledby="error-title">
@@ -15,3 +15,4 @@
     {% endif %}
 </section>
 {% endblock %}
+{% block portal %}{{ portal_data('error') }}{% endblock %}

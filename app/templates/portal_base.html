@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="{{ customer_language|default('en') }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="{{ customer_copy.meta if customer_copy is defined else 'Request and follow support in English, Hindi, and Bangla.' }}">
+    <meta name="color-scheme" content="light dark">
+    <title>{% block title %}Deskline Helpdesk{% endblock %}</title>
+    <link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/static/main.css" data-fallback-css>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+    <script src="/static/local-time.js" defer></script>
+{% set portal = portal_assets() %}
+{% if portal %}
+    {# The portal's styles start switched off (media="not all"), so they never touch the fallback page. The bundle
+       switches them on, and main.css off, when it replaces the page. boot.css hides the fallback for up to three
+       seconds while scripts are on, so the old page doesn't flash before the new one. #}
+    <link rel="stylesheet" href="/static/portal/boot.css" media="(scripting: enabled)">
+    {% for stylesheet in portal.css %}<link rel="preload" href="{{ stylesheet }}" as="style">
+    <link rel="stylesheet" href="{{ stylesheet }}" media="not all" data-portal-css>
+    {% endfor %}<script type="module" src="{{ portal.js }}"></script>
+{% endif %}
+</head>
+<body class="public-ui">
+<div id="portal-fallback"{% if portal %} data-portal-fallback{% endif %}>
+    <a class="skip" href="#main">{{ customer_copy.skip if customer_copy is defined else 'Skip to content' }}</a>
+    <header class="topbar">
+        <nav class="shell navigation" aria-label="{{ customer_copy.nav if customer_copy is defined else 'Main navigation' }}">
+            <a class="brand" href="{{ '/?lang=' + customer_language if customer_copy is defined else '/' }}"><span class="brand-mark" aria-hidden="true">D</span>Deskline</a>
+            <div class="topbar-links">
+                <a class="nav-button{{ ' quiet-link' if customer_copy is defined }}" href="{{ '/staff/queues' if request.state.staff else '/staff/sign-in' }}">{{ customer_copy.staff if customer_copy is defined else 'Staff sign-in' }}</a>
+            </div>
+        </nav>
+    </header>
+    <main class="shell main" id="main">
+        {% block content %}{% endblock %}
+    </main>
+</div>
+{% if portal %}
+<div id="portal-root"></div>
+{% block portal %}{% endblock %}
+{% endif %}
+</body>
+</html>

@@ -72,7 +72,11 @@ def test_reroute_reply_note_and_report(workspace, monkeypatch):
     data.update(body="Edited customer response.", visibility="public", action_id="send-1")
     assert client.post(staff_url + "/reply", data=data).status_code == 200
     assert client.post(staff_url + "/reply", data=data).status_code == 200
-    assert client.get(customer_url).text.count("Edited customer response.") == 1
+    # Once in the server's page, and once in the portal's copy of the thread (docs/PORTAL.md).
+    customer_page = client.get(customer_url).text
+    server_page, _, portal_data = customer_page.partition('<script type="application/json" id="portal-data">')
+    assert server_page.count("Edited customer response.") == 1
+    assert [m["body"] for m in json.loads(portal_data.split("</script>")[0])["messages"]].count("Edited customer response.") == 1
     report = client.get("/staff/reports?start=&end=")
     assert report.status_code == 200 and "Dates are in UTC." in report.text
     # The ticket started in Triage, so moving it out is sorting, not a routing mistake.

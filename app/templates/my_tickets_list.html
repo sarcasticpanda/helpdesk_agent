@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends 'portal_base.html' %}
 {% block title %}{{ customer_copy.my_title }} · Deskline{% endblock %}
 {% block content %}
 <div class="narrow my-tickets">
@@ -35,3 +35,4 @@
     {% endif %}
 </div>
 {% endblock %}
+{% block portal %}{{ portal_data('my-list', email=customer.email, csrf=customer.csrf, tickets=ticket_rows(tickets)) }}{% endblock %}

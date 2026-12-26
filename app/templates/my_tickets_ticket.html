@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends 'portal_base.html' %}
 {% block title %}{{ ticket.reference }} · Deskline{% endblock %}
 {% block content %}
 <div class="narrow customer-thread my-ticket">
@@ -23,3 +23,4 @@
 </div>
 <script src="/static/customer.js" defer></script>
 {% endblock %}
+{% block portal %}{{ portal_data('my-ticket', email=customer.email, csrf=customer.csrf, ticket=ticket_summary(ticket), messages=public_messages(messages), action_id=action_id, body=body) }}{% endblock %}
