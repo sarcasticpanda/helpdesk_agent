@@ -4,7 +4,7 @@
 <div class="narrow">
     <div class="page-heading">
         <div><h1>Notifications</h1><p class="muted">Updates on tickets for you and your teams.</p></div>
-        {% if unread %}<div class="page-actions"><form method="post" action="/staff/notifications/read"><input type="hidden" name="csrf" value="{{ request.state.csrf }}"><button class="button secondary">Mark all as read</button></form></div>{% endif %}
+        {% if unread %}<div class="page-actions"><form method="post" action="/staff/notifications/read"><input type="hidden" name="csrf" value="{{ request.state.csrf }}"><button class="button secondary">{{ icon('check-circle') }}Mark all as read</button></form></div>{% endif %}
     </div>
     {% if items %}
     <p class="muted small notification-count">{% if unread %}{{ unread }} unread, shown first.{% else %}You’re all caught up. Older notifications stay here for reference.{% endif %}</p>
@@ -21,7 +21,7 @@
         {% endfor %}
     </ul>
     {% else %}
-    <div class="surface empty-state"><h2>You’re all caught up.</h2><p>Nothing needs your attention right now. Assignments, transfers, shared tickets, approval requests, urgent tickets, and customer replies show up here.</p></div>
+    <div class="surface empty-state"><span class="empty-icon">{{ icon('bell') }}</span><h2>You’re all caught up.</h2><p>Nothing needs your attention right now. Assignments, transfers, shared tickets, approval requests, urgent tickets, and customer replies show up here.</p></div>
     {% endif %}
 </div>
 {% endblock %}

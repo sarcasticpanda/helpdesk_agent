@@ -15,10 +15,10 @@
         {% if can_take %}
         <form method="post" action="/staff/queues/next" class="form-inline">
             <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
-            <button class="button primary" aria-describedby="take-next-hint">Take next ticket</button>
+            <button class="button primary" aria-describedby="take-next-hint">{{ icon('lightning') }}Take next ticket</button>
         </form>
         {% endif %}
-        <a class="button secondary hide-narrow" href="/tickets/new">Open public form</a>
+        <a class="button secondary hide-narrow" href="/tickets/new">{{ icon('globe') }}Open public form</a>
     </div>
 </div>
 {% if can_take %}<p class="visually-hidden" id="take-next-hint">Assigns you the unassigned ticket in your teams whose first reply is due soonest.</p>{% endif %}
@@ -123,11 +123,13 @@
         </nav>
         {% elif page_no > 1 %}
         <div class="empty-state">
+            <span class="empty-icon">{{ icon('tray') }}</span>
             <h2>This page is past the end of the list</h2>
             <p><a href="/staff/queues{{ query({'page_no': ''}) }}">Go to the first page</a></p>
         </div>
         {% else %}
         <div class="empty-state">
+            <span class="empty-icon">{{ icon('funnel' if filtered else 'tray') }}</span>
             {% if filtered %}<h2>No tickets match these filters</h2><p><a href="/staff/queues{{ query({'search': '', 'status': '', 'writing': '', 'urgency': '', 'category': '', 'sla': '', 'page_no': ''}) }}">Clear filters</a> to see the whole list.</p>
             {% elif active_view == 'mine' %}<h2>Nothing assigned to you</h2><p>{% if can_take %}Use Take next ticket, or open one from your team queues.{% else %}Tickets assigned to you will appear here.{% endif %}</p>
             {% elif active_view == 'unassigned' %}<h2>Every ticket has an owner</h2><p>New tickets for your teams will appear here.</p>

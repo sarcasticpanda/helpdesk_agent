@@ -243,7 +243,8 @@ code, pre, kbd { font-family: var(--mono); }
 .waiting { padding: .5rem .75rem; border-radius: var(--r-control); background: var(--high-bg); color: var(--high-ink); border: 1px solid var(--high-line); margin-bottom: .4rem; font-size: .875rem; }
 .quiet-state { margin-top: .875rem; background: var(--surface-sunken); border: 1px dashed var(--line-strong); border-radius: var(--r-control); padding: .8rem 1rem; }
 .empty-state { display: grid; justify-items: center; gap: .35rem; padding: 3rem 1.25rem; text-align: center; }
-.empty-state::before { content: ''; width: 2.75rem; height: 2.75rem; margin-bottom: .4rem; border-radius: 12px; background: var(--surface-sunken); border: 1px solid var(--line); box-shadow: inset 0 -6px 0 var(--quiet-bg); }
+.empty-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-bottom: .4rem; border-radius: 12px; background: var(--surface-sunken); border: 1px solid var(--line); color: var(--ink-muted); }
+.empty-icon .icon { width: 1.375rem; height: 1.375rem; }
 .empty-state h2 { font-size: 1rem; }
 .empty-state p { color: var(--ink-muted); max-width: 40ch; }
 

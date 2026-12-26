@@ -9,7 +9,7 @@
         <label>JSON file<input name="file" type="file" accept=".json,application/json"{% if error %} aria-describedby="import-error"{% endif %}></label>
         <label>JSON text<textarea class="code-input" name="payload" rows="7" spellcheck="false" aria-describedby="{{ 'import-error ' if error }}payload-hint"{% if error %} aria-invalid="true"{% endif %}>{{ pasted }}</textarea><span class="hint" id="payload-hint">Choose a file or paste the JSON here. If you do both, the file is used.</span></label>
         <details class="nested"><summary>See the expected format</summary><p class="muted small">Each message needs from, subject, and body. Add a message_id from your mail system: importing the same id again does not create a second ticket.</p><pre>{"messages": [{"message_id": "mail-001", "from": "customer@example.com", "subject": "Cannot sign in", "body": "My account is locked."}]}</pre></details>
-        <div><button class="button primary">Import tickets</button></div>
+        <div><button class="button primary">{{ icon('upload-simple') }}Import tickets</button></div>
     </form>
     {% if results %}
     {% set failed = results|selectattr('error')|list|length %}

@@ -16,7 +16,7 @@
         <p class="muted">Ticket volume, first response times, and routing quality.</p>
         <p class="small muted report-scope">{{ scope }}</p>
     </div>
-    {% if result %}<div class="page-actions"><a class="button secondary" href="{{ csv_url }}">Download CSV</a></div>{% endif %}
+    {% if result %}<div class="page-actions"><a class="button secondary" href="{{ csv_url }}">{{ icon('tray-arrow-down') }}Download CSV</a></div>{% endif %}
 </div>
 
 <form class="surface filters report-filter" method="get" action="/staff/reports">

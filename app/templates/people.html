@@ -39,7 +39,7 @@
 {% set is_admin = staff.role == 'admin' %}
 <div class="page-heading">
     <div><h1>People and teams</h1><p class="muted">{% if is_admin %}Add people, put them in teams, and choose team leads.{% else %}See who works in each team.{% if manages %} As a team lead, you can add and remove members of your team.{% endif %}{% endif %}</p></div>
-    {% if is_admin %}<div class="page-actions"><a class="button primary" href="#add-person">Add person</a></div>{% endif %}
+    {% if is_admin %}<div class="page-actions"><a class="button primary" href="#add-person">{{ icon('plus') }}Add person</a></div>{% endif %}
 </div>
 {% if saved and not saved_team %}<p class="notice" role="status" tabindex="-1" autofocus>{{ saved }}{% for team in leaderless %} The {{ queues[team] }} team has no lead now. Only admins can manage its members until you appoint one.{% endfor %}</p>{% endif %}
 {% if not error_at %}{% include '_error.html' %}{% endif %}

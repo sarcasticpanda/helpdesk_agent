@@ -31,7 +31,7 @@
 <div class="routing-workspace">
     <div class="page-heading">
         <div><h1>Routing rules</h1><p class="muted">Choose which team gets each kind of ticket. Test a message with the preview before you change a rule.</p></div>
-        <div class="page-actions"><a class="button secondary" href="#preview">Preview routing</a><a class="button primary" href="/staff/routing?add=rule#new-rule">Add rule</a></div>
+        <div class="page-actions"><a class="button secondary" href="#preview">Preview routing</a><a class="button primary" href="/staff/routing?add=rule#new-rule">{{ icon('plus') }}Add rule</a></div>
     </div>
     {% if saved %}<p class="notice" role="status" tabindex="-1" autofocus>{{ saved }}</p>{% endif %}
     {% if not error_at %}{% include '_error.html' %}{% endif %}
