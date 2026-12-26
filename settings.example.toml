@@ -20,3 +20,15 @@ context_tokens = 4096
 # [[drafts.fallbacks]]
 # endpoint = "http://127.0.0.1:11434/v1/chat/completions"
 # model = "qwen3:4b-instruct"
+
+# Customer email is set with environment variables (or the .env file), not in this file, so the
+# password stays out of it. See docs/CUSTOMER_EMAIL.md. Without HELPDESK_SMTP_HOST mail is off and
+# every email is only kept in the admin Outbox.
+#
+# HELPDESK_SMTP_HOST=smtp.example.com
+# HELPDESK_SMTP_PORT=587
+# HELPDESK_SMTP_SECURITY=starttls        (starttls, ssl, or none)
+# HELPDESK_SMTP_USERNAME=support@example.com
+# HELPDESK_SMTP_PASSWORD=app-password
+# HELPDESK_SMTP_FROM=Deskline Support <support@example.com>
+# HELPDESK_PUBLIC_URL=https://help.example.com

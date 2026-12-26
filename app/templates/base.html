@@ -37,6 +37,7 @@
                     <p class="nav-section">Admin</p>
                     <a href="/staff/routing" {% if path == '/staff/routing' %}aria-current="page"{% endif %}>{{ icon('arrows-split') }}<span>Routing</span></a>
                     <a href="/staff/integrations" {% if path.startswith('/staff/integrations') %}aria-current="page"{% endif %}>{{ icon('plugs-connected') }}<span>Integrations</span></a>
+                    <a href="/staff/outbox" {% if path.startswith('/staff/outbox') %}aria-current="page"{% endif %}>{{ icon('envelope-simple') }}<span>Outbox</span></a>
                     {% endif %}
                 </nav>
                 {% endif %}

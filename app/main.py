@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
 
+from . import mail
 from .auth import SESSION_COOKIE, bootstrap_staff, csrf_token, current_user
 from .background import run_jobs
 from .classification import Classifier
@@ -22,7 +23,7 @@ from .display import TEMPLATE_HELPERS, utc_text
 from .errors import Forbidden, NotFound
 from .intake import create_ticket, validated_submission
 from .labels import APPROVAL_STATUSES, LABELS, QUEUES, STATUSES, TEAM_ROLES
-from .routes import account, admin, api, integrations, people, public, replies, tickets
+from .routes import account, admin, api, integrations, my_tickets, outbox, people, public, replies, tickets
 from .settings import ROOT, Settings
 from .sla import sla_state, sla_text
 from .web import MAX_UPLOAD_BYTES, page
@@ -49,11 +50,15 @@ API_ERRORS = {
 
 
 def safe_path(path: str) -> str:
-    """The request path for logs. A customer link is a secret, so it is never written out.
+    """The request path for logs. Customer links and My tickets sign-in links are secrets, so they are never written out.
 
     The rest is percent-encoded, so a crafted path can't add spaces and fake "status=" or "user=" fields to the line.
     """
-    return "/customer/..." if path.startswith("/customer/") else quote(path, safe="/")
+    if path.startswith("/customer/"):
+        return "/customer/..."
+    if path.startswith("/my-tickets/open/"):
+        return "/my-tickets/open/..."
+    return quote(path, safe="/")
 
 
 def plain_error(detail) -> str:
@@ -88,11 +93,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging()
     settings = settings or Settings.load()
     database = Database(settings.database)
+    mail.configure(settings)  # new customer emails are sent, or only kept in the Outbox when mail is off
     templates = Jinja2Templates(directory=ROOT / "app" / "templates")
     templates.env.globals.update(
         queues=QUEUES, statuses=STATUSES, labels=LABELS, team_roles=TEAM_ROLES, approval_statuses=APPROVAL_STATUSES,
         sla_text=sla_text, sla_state=sla_state, timestamp=utc_text, **TEMPLATE_HELPERS,
     )
+    templates.env.globals["mail_enabled"] = settings.mail_enabled
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -112,7 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Deskline Helpdesk", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.database, app.state.templates = settings, database, templates
     app.mount("/static", StaticFiles(directory=ROOT / "app" / "static"), name="static")
-    for module in (public, account, tickets, admin, people, replies, integrations, api):
+    for module in (public, account, tickets, admin, people, replies, integrations, api, my_tickets, outbox):
         app.include_router(module.router)
 
     def error_page(request: Request, status: int, message: str):
@@ -120,7 +127,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         path = request.url.path
         if path.startswith(API_PREFIX):
             return JSONResponse({"error": message}, status_code=status)
-        if path == "/" or path.startswith(("/customer/", "/tickets")):
+        if path == "/" or path.startswith(("/customer/", "/tickets", "/my-tickets")):
             context = customer_context(request.query_params.get("lang", "en"), message)
             return page(request, "error.html", status=status, error=context["customer_error"], **context)
         return page(request, "error.html", status=status, error=message)

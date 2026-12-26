@@ -8,6 +8,8 @@
         <p>{{ customer_copy.description }}</p>
         {% include '_language_picker.html' %}
         <p class="small muted">{{ customer_copy.scripts }}</p>
+        <p class="my-tickets-link"><a href="/my-tickets?lang={{ customer_language }}">{{ customer_copy.my_tickets_link }}</a></p>
+        <section class="device-tickets" data-device-tickets data-title="{{ customer_copy.device_title }}" data-hint="{{ customer_copy.device_hint }}" data-forget="{{ customer_copy.device_forget }}" data-forgotten="{{ customer_copy.device_forgotten }}" aria-labelledby="device-title" hidden></section>
     </section>
     <section class="surface intake-form" aria-labelledby="intake-title">
         <h2 id="intake-title">{{ customer_copy.form }}</h2>
@@ -17,7 +19,7 @@
             <label>{{ customer_copy.email }}<input name="email" type="email" autocomplete="email" maxlength="254" value="{{ fields.email|default('') }}" required{{ invalid('email') }}></label>
             <label>{{ customer_copy.subject }}<input name="subject" maxlength="160" value="{{ fields.subject|default('') }}"{{ text_attrs(fields.subject|default('')) }} required{{ invalid('subject') }}></label>
             <label>{{ customer_copy.message }}<textarea name="body" rows="6" maxlength="6000"{{ text_attrs(fields.body|default('')) }} required{{ invalid('body') }}>{{ fields.body|default('') }}</textarea></label>
-            <div class="form-foot"><button class="button primary">{{ customer_copy.submit }}</button><p class="muted small">{{ customer_copy.receipt_hint }}</p></div>
+            <div class="form-foot"><button class="button primary">{{ customer_copy.submit }}</button><p class="muted small">{{ customer_copy.receipt_hint_mail if mail_enabled else customer_copy.receipt_hint }}</p></div>
         </form>
     </section>
     <section class="intake-steps" aria-labelledby="next-title">

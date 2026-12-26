@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% block title %}Email to {{ email.recipient }} · Outbox · Deskline{% endblock %}
+{% block content %}
+<div class="narrow">
+    <p class="small"><a href="/staff/outbox">Back to the Outbox</a></p>
+    <div class="page-heading">
+        <div>
+            <h1{{ text_attrs(email.subject) }}>{{ email.subject }}</h1>
+            <p class="muted">{{ kinds[email.kind] }} email to {{ email.recipient }} <span class="tag {{ status_tags[email.status] }}">{{ email_statuses[email.status] }}</span></p>
+        </div>
+        {% if email.status == 'failed' %}
+        <div class="page-actions">
+            <form method="post" action="/staff/outbox/{{ email.id }}/send-again">
+                <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
+                <button class="button primary">Send again</button>
+            </form>
+        </div>
+        {% endif %}
+    </div>
+    {% include '_error.html' %}
+    {% if notice %}<p class="notice" role="status" tabindex="-1" autofocus>{{ notice }}</p>{% endif %}
+    {% if email.status == 'kept' %}{% include '_mail_status.html' %}{% endif %}
+    <section class="surface compact" aria-labelledby="email-facts">
+        <h2 id="email-facts">Details</h2>
+        <dl class="fact-bar">
+            <div><dt>To</dt><dd>{{ email.recipient }}</dd></div>
+            <div><dt>Ticket</dt><dd>{% if email.reference %}<a class="reference" href="/staff/tickets/{{ email.reference }}">{{ email.reference }}</a>{% else %}None{% endif %}</dd></div>
+            <div><dt>Language</dt><dd>{{ {'en': 'English', 'hi': 'Hindi', 'bn': 'Bangla'}[email.language] }}</dd></div>
+            <div><dt>Written</dt><dd>{{ when(email.created_at) }}</dd></div>
+            {% if email.sent_at %}<div><dt>Sent</dt><dd>{{ when(email.sent_at) }}</dd></div>{% endif %}
+            {% if email.status in ('pending', 'failed') %}<div><dt>Tries</dt><dd>{{ email.attempts }} of 5</dd></div>{% endif %}
+            {% if email.status == 'pending' and next_try %}<div><dt>Next try</dt><dd>{{ when(next_try) }}</dd></div>{% endif %}
+        </dl>
+        {% if email.last_error %}<p class="notice error" role="note">Last error: {{ email.last_error }}</p>{% endif %}
+    </section>
+    <section class="surface compact" aria-labelledby="email-text">
+        <h2 id="email-text">What the customer {{ 'got' if email.status == 'sent' else 'gets' }}</h2>
+        <pre class="email-body"{{ text_attrs(email.body) }}>{{ before }}{% if has_link %}{% if link %}<a href="{{ link }}">{{ link }}</a>{% else %}[The link was removed after sending.]{% endif %}
+{{ after }}{% endif %}</pre>
+        {% if has_link and link and email.status != 'sent' %}<p class="hint">The link works like the one the customer gets. Opening a sign-in link here signs this browser in as the customer.</p>{% endif %}
+        {% if has_link and not link %}<p class="hint">The link held a secret, so it was removed from the database once the email was sent.</p>{% endif %}
+    </section>
+</div>
+{% endblock %}

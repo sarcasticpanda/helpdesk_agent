@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}{{ customer_copy.my_title }} · Deskline{% endblock %}
+{% block content %}
+<div class="narrow my-tickets">
+    {% include '_language_picker.html' %}
+    <div class="page-heading">
+        <div><h1>{{ customer_copy.my_title }}</h1><p class="muted">{{ customer_copy.my_intro }}</p></div>
+    </div>
+    <form class="surface fields" method="post" action="/my-tickets?lang={{ customer_language }}">
+        {% if customer_error %}<p class="notice error" id="my-tickets-error" role="alert" tabindex="-1" autofocus>{{ customer_error }}</p>{% endif %}
+        <input type="hidden" name="ui_language" value="{{ customer_language }}">
+        <label>{{ customer_copy.email }}<input name="email" type="email" autocomplete="email" maxlength="254" value="{{ email }}" required{% if customer_error and error_field == 'email' %} aria-invalid="true" aria-describedby="my-tickets-error"{% endif %}></label>
+        <div class="form-action"><button class="button primary">{{ customer_copy.my_send }}</button></div>
+    </form>
+    <p class="muted small"><a href="/?lang={{ customer_language }}">{{ customer_copy.my_new_ticket }}</a></p>
+</div>
+<script src="/static/customer.js" defer></script>
+{% endblock %}

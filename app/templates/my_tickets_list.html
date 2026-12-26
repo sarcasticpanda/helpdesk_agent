@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}{{ customer_copy.my_title }} · Deskline{% endblock %}
+{% block content %}
+<div class="narrow my-tickets">
+    {% include '_language_picker.html' %}
+    <div class="page-heading">
+        <div>
+            <h1>{{ customer_copy.my_title }}</h1>
+            <p class="muted">{{ customer_copy.my_signed_in }} <strong>{{ customer.email }}</strong></p>
+        </div>
+        <div class="page-actions">
+            <a class="button primary" href="/?lang={{ customer_language }}">{{ customer_copy.my_new_ticket }}</a>
+            <form method="post" action="/my-tickets/sign-out?lang={{ customer_language }}">
+                <input type="hidden" name="csrf" value="{{ customer.csrf }}">
+                <input type="hidden" name="ui_language" value="{{ customer_language }}">
+                <button class="button secondary">{{ customer_copy.my_sign_out }}</button>
+            </form>
+        </div>
+    </div>
+    {% if tickets %}
+    <section class="surface compact" aria-labelledby="my-list-title">
+        <h2 id="my-list-title" class="visually-hidden">{{ customer_copy.my_title }}</h2>
+        <p class="muted small">{{ customer_copy.my_list_intro }}</p>
+        <ul class="mini-list my-ticket-list">
+            {% for ticket in tickets %}
+            <li>
+                <a href="/my-tickets/{{ ticket.reference }}?lang={{ customer_language }}"><span class="reference">{{ ticket.reference }}</span> <span{{ text_attrs(ticket.subject) }}>{{ ticket.subject }}</span></a>
+                <span class="muted small"><span class="tag status-tag{% if ticket.status == 'resolved' %} resolved{% endif %}"><span class="visually-hidden">{{ customer_copy.status }}: </span>{{ customer_copy.get(ticket.status, statuses[ticket.status]) }}</span> {{ customer_copy.my_last_update }}: {{ when(ticket.updated_at or ticket.created_at) }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+    </section>
+    {% else %}
+    <div class="surface empty-state"><h2>{{ customer_copy.my_empty }}</h2><p><a href="/?lang={{ customer_language }}">{{ customer_copy.my_new_ticket }}</a></p></div>
+    {% endif %}
+</div>
+{% endblock %}

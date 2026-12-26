@@ -1,5 +1,6 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from email.utils import parseaddr
 from pathlib import Path
 
 from .drafts import DraftModel
@@ -31,6 +32,24 @@ class Settings:
     background_jobs: bool = False
     # The address customers and webhooks see, for links in emails, such as https://help.example.com.
     public_url: str = "http://127.0.0.1:8000"
+    # Customer email. No host means mail is off: emails are only kept in the admin Outbox.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = field(default="", repr=False)
+    smtp_from: str = ""
+    smtp_security: str = "starttls"  # starttls, ssl, or none
+
+    @property
+    def mail_enabled(self) -> bool:
+        return bool(self.smtp_host)
+
+    @property
+    def mail_from(self) -> str:
+        """The From address: HELPDESK_SMTP_FROM, else the SMTP username when it is an address."""
+        if self.smtp_from:
+            return self.smtp_from
+        return self.smtp_username if "@" in self.smtp_username else "deskline@localhost"
 
     @property
     def draft_models(self) -> tuple[DraftModel, ...]:
@@ -70,7 +89,33 @@ class Settings:
             drafts_fallbacks=fallbacks,
             background_jobs=os.getenv("HELPDESK_BACKGROUND_JOBS", "1") == "1",
             public_url=(os.getenv("HELPDESK_PUBLIC_URL", "").strip() or default.public_url).rstrip("/"),
+            **smtp_from_env(),
         )
+
+
+SMTP_SECURITY = ("starttls", "ssl", "none")
+
+
+def smtp_from_env() -> dict:
+    """HELPDESK_SMTP_HOST, _PORT, _USERNAME, _PASSWORD, _FROM and _SECURITY. An empty host leaves mail off."""
+    security = (os.getenv("HELPDESK_SMTP_SECURITY") or "starttls").strip().lower()
+    if security not in SMTP_SECURITY:
+        raise ValueError("HELPDESK_SMTP_SECURITY must be starttls, ssl, or none.")
+    port = (os.getenv("HELPDESK_SMTP_PORT") or "").strip()
+    if port and not (port.isdigit() and 0 < int(port) < 65536):
+        raise ValueError("HELPDESK_SMTP_PORT must be a port number such as 587.")
+    sender = (os.getenv("HELPDESK_SMTP_FROM") or "").strip()
+    if sender and ("@" not in parseaddr(sender)[1] or any(character in sender for character in "\r\n")):
+        raise ValueError("HELPDESK_SMTP_FROM must be an address such as Deskline Support <help@example.com>.")
+    return {
+        "smtp_host": (os.getenv("HELPDESK_SMTP_HOST") or "").strip(),
+        # Compose passes unset variables as empty strings, so an empty port means the usual port for the security.
+        "smtp_port": int(port) if port else (465 if security == "ssl" else 587 if security == "starttls" else 25),
+        "smtp_username": (os.getenv("HELPDESK_SMTP_USERNAME") or "").strip(),
+        "smtp_password": os.getenv("HELPDESK_SMTP_PASSWORD") or "",
+        "smtp_from": sender,
+        "smtp_security": security,
+    }
 
 
 def fallback_models_from_env(limit: int = 3) -> tuple[DraftModel, ...]:

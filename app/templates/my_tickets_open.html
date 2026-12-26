@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block title %}{{ customer_copy.my_open_title }} · Deskline{% endblock %}
+{% block content %}
+<div class="narrow my-tickets">
+    {% include '_language_picker.html' %}
+    <form class="surface fields" method="post" action="/my-tickets/open/{{ token }}?lang={{ customer_language }}" aria-labelledby="open-title">
+        <h1 id="open-title">{{ customer_copy.my_open_title }}</h1>
+        <p>{{ customer_copy.my_open_text }}</p>
+        <input type="hidden" name="confirm" value="{{ confirm }}">
+        <input type="hidden" name="ui_language" value="{{ customer_language }}">
+        <div class="form-action"><button class="button primary">{{ customer_copy.my_open_button }}</button></div>
+    </form>
+</div>
+{% endblock %}
