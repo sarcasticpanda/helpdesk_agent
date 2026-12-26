@@ -4,7 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="{{ customer_copy.meta if customer_copy is defined else 'Request and follow support in English, Hindi, and Bangla.' }}">
-    <meta name="color-scheme" content="light dark">
+    <meta name="color-scheme" content="light">
+    <script src="/static/theme.js"></script>
     <title>{% block title %}Deskline Helpdesk{% endblock %}</title>
     <link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/static/main.css">
@@ -46,6 +47,7 @@
                         <span class="avatar" aria-hidden="true">{{ initials(staff.name) }}</span>
                         <span class="account-text"><span class="account-name">{{ staff.name }}</span><span class="account-role">{{ 'Admin' if staff.role == 'admin' else 'Agent' }}</span></span>
                     </a>
+                    <button class="nav-button theme-toggle" type="button" data-theme-toggle aria-pressed="false" hidden><span class="when-light">{{ icon('moon') }}</span><span class="when-dark">{{ icon('sun') }}</span><span>Dark mode</span></button>
                     <form class="signout" method="post" action="/staff/sign-out">
                         <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
                         <button class="nav-button" title="Sign out">{{ icon('sign-out') }}<span>Sign out</span></button>
