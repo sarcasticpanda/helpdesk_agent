@@ -100,14 +100,14 @@ def confirm_sign_in(request: Request, token: str, lang: str | None = None):
     return response
 
 
-@router.post("/my-tickets/open/{token}")
-async def sign_in(request: Request, token: str):
-    may_post(request, "my-tickets-open", 20, 600)
-    form = await request.form(max_files=0, max_fields=3)
-    lang = language(form_text(form, "ui_language") or request.query_params.get("lang"))
-    confirm = form_text(form, "confirm")
+def check_confirm(request: Request, confirm: str) -> None:
+    """The sign-in button must send back the value of this browser's confirm cookie, which another site can't read."""
     if not confirm or not hmac.compare_digest(confirm.encode(), request.cookies.get(CONFIRM_COOKIE, "").encode()):
         raise HTTPException(403, RELOAD)
+
+
+def finish_sign_in(request: Request, token: str, lang: str) -> tuple[str, str] | None:
+    """Use the sign-in link and start a session. Return where to go next and the session token, or None."""
     with database(request).connect(write=True) as db:
         login = use_login(db, token)
         if login is None:
@@ -119,13 +119,29 @@ async def sign_in(request: Request, token: str):
             reference = db.execute("SELECT reference FROM tickets WHERE id = ?", (login["ticket_id"],)).fetchone() if login["ticket_id"] else None
             target = f"/my-tickets/{reference[0]}?lang={lang}" if reference else f"/my-tickets?lang={lang}"
     if target is None:
-        return email_form(request, lang, status=404, error=SIGN_IN_ERROR)
+        return None
     LOGGER.info("customer signed in purpose=%s", login["purpose"])
-    response = RedirectResponse(target, 303)
+    return target, session
+
+
+def start_customer_session(request: Request, response, session: str):
     response.set_cookie(CUSTOMER_COOKIE, session, max_age=SESSION_SECONDS, path="/my-tickets", httponly=True,
                         secure=settings(request).secure_cookies, samesite="lax")
     response.delete_cookie(CONFIRM_COOKIE, path="/my-tickets/open")
     return response
+
+
+@router.post("/my-tickets/open/{token}")
+async def sign_in(request: Request, token: str):
+    may_post(request, "my-tickets-open", 20, 600)
+    form = await request.form(max_files=0, max_fields=3)
+    lang = language(form_text(form, "ui_language") or request.query_params.get("lang"))
+    check_confirm(request, form_text(form, "confirm"))
+    signed = finish_sign_in(request, token, lang)
+    if signed is None:
+        return email_form(request, lang, status=404, error=SIGN_IN_ERROR)
+    target, session = signed
+    return start_customer_session(request, RedirectResponse(target, 303), session)
 
 
 @router.post("/my-tickets/sign-out")

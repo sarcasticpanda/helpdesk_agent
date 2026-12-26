@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends 'portal_base.html' %}
 {% block title %}{{ customer_copy.form }} · Deskline{% endblock %}
 {% block content %}
 {% macro invalid(field) %}{% if customer_error and error_field == field %} aria-invalid="true" aria-describedby="intake-error"{% endif %}{% endmacro %}
@@ -33,3 +33,4 @@
 </div>
 <script src="/static/customer.js" defer></script>
 {% endblock %}
+{% block portal %}{{ portal_data('intake', chosen_language=chosen_language|default(''), fields={'email': fields.email|default(''), 'subject': fields.subject|default(''), 'body': fields.body|default('')}) }}{% endblock %}

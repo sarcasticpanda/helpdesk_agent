@@ -1,0 +1,14 @@
+/*
+ * Linked only while scripts are on (media="(scripting: enabled)"). The server's page stays hidden while the portal
+ * starts, so it doesn't flash before the new page replaces it. If the portal hasn't started after three seconds,
+ * the server's page shows, and it works on its own. With scripts off this file never applies.
+ */
+[data-portal-fallback] {
+  visibility: hidden;
+  animation: portal-fallback-reveal 0s linear 3s forwards;
+}
+@keyframes portal-fallback-reveal {
+  to { visibility: visible; }
+}
+html { background: #f3f8f5; }
+html[data-theme="dark"] { background: #0f1613; }

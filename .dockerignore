@@ -6,3 +6,5 @@
 settings.toml
 runtime
 dist
+frontend/node_modules
+frontend/.vite

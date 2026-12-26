@@ -23,7 +23,8 @@ from .display import TEMPLATE_HELPERS, utc_text
 from .errors import Forbidden, NotFound
 from .intake import create_ticket, validated_submission
 from .labels import APPROVAL_STATUSES, LABELS, QUEUES, STATUSES, TEAM_ROLES
-from .routes import account, admin, api, integrations, my_tickets, outbox, people, public, replies, tickets
+from .portal import TEMPLATE_HELPERS as PORTAL_HELPERS
+from .routes import account, admin, api, integrations, my_tickets, outbox, people, portal_api, public, replies, tickets
 from .settings import ROOT, Settings
 from .sla import sla_state, sla_text
 from .web import MAX_UPLOAD_BYTES, page
@@ -34,6 +35,8 @@ PASSWORD_PATHS = {"/staff/account", "/staff/sign-out"}
 # The API authenticates with a connection key, never a staff cookie, so its requests skip the session lookup.
 UNAUTHENTICATED_PATHS = ("/static/", "/health", "/api/")
 API_PREFIX = "/api/"
+# The customer portal's JSON endpoints (app/routes/portal_api.py). Errors there are JSON in the customer's language.
+PORTAL_API_PREFIXES = ("/portal-api/", "/my-tickets/api/")
 SERVER_ERROR = "Something went wrong on our side. Try again in a moment."
 # Framework messages a person could see, in the helpdesk's own words.
 PLAIN_ERRORS = {
@@ -58,7 +61,14 @@ def safe_path(path: str) -> str:
         return "/customer/..."
     if path.startswith("/my-tickets/open/"):
         return "/my-tickets/open/..."
+    if path.startswith("/portal-api/customer/"):
+        return "/portal-api/customer/..."
     return quote(path, safe="/")
+
+
+def is_portal_api(path: str) -> bool:
+    """The portal's JSON endpoints, including the My tickets sign-in confirm, which must sit under the confirm cookie's path."""
+    return path.startswith(PORTAL_API_PREFIXES) or (path.startswith("/my-tickets/open/") and path.endswith("/confirm"))
 
 
 def plain_error(detail) -> str:
@@ -97,7 +107,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     templates = Jinja2Templates(directory=ROOT / "app" / "templates")
     templates.env.globals.update(
         queues=QUEUES, statuses=STATUSES, labels=LABELS, team_roles=TEAM_ROLES, approval_statuses=APPROVAL_STATUSES,
-        sla_text=sla_text, sla_state=sla_state, timestamp=utc_text, **TEMPLATE_HELPERS,
+        sla_text=sla_text, sla_state=sla_state, timestamp=utc_text, **TEMPLATE_HELPERS, **PORTAL_HELPERS,
     )
     templates.env.globals["mail_enabled"] = settings.mail_enabled
 
@@ -119,7 +129,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Deskline Helpdesk", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.database, app.state.templates = settings, database, templates
     app.mount("/static", StaticFiles(directory=ROOT / "app" / "static"), name="static")
-    for module in (public, account, tickets, admin, people, replies, integrations, api, my_tickets, outbox):
+    # portal_api comes before my_tickets, so /my-tickets/api/... and the confirm endpoint win over /my-tickets/{reference}.
+    for module in (public, portal_api, account, tickets, admin, people, replies, integrations, api, my_tickets, outbox):
         app.include_router(module.router)
 
     def error_page(request: Request, status: int, message: str):
@@ -127,6 +138,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         path = request.url.path
         if path.startswith(API_PREFIX):
             return JSONResponse({"error": message}, status_code=status)
+        if is_portal_api(path):
+            context = customer_context(request.query_params.get("lang", "en"), message)
+            return JSONResponse({"error": context["customer_error"]}, status_code=status)
         if path == "/" or path.startswith(("/customer/", "/tickets", "/my-tickets")):
             context = customer_context(request.query_params.get("lang", "en"), message)
             return page(request, "error.html", status=status, error=context["customer_error"], **context)
@@ -180,7 +194,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(HTTPException)
     async def browser_error(request: Request, exc: HTTPException):
         api = request.url.path.startswith(API_PREFIX)
-        if exc.status_code == 401 and not api:
+        if exc.status_code == 401 and not api and not is_portal_api(request.url.path):
             return RedirectResponse("/staff/sign-in", 303)
         if exc.status_code == 429:
             LOGGER.warning("rate limited path=%s", safe_path(request.url.path))

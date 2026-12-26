@@ -1,0 +1,133 @@
+{
+  "_WarningCircle.es-BA4B0Z6j.js": {
+    "file": "assets/WarningCircle.es-BA4B0Z6j.js",
+    "name": "WarningCircle.es",
+    "imports": [
+      "_rolldown-runtime-Dl_DZoUm.js",
+      "src/main.tsx",
+      "_button-B_l-Xpaw.js"
+    ]
+  },
+  "_api-DgS32G4c.js": {
+    "file": "assets/api-DgS32G4c.js",
+    "name": "api",
+    "imports": [
+      "_rolldown-runtime-Dl_DZoUm.js",
+      "src/main.tsx",
+      "_button-B_l-Xpaw.js"
+    ]
+  },
+  "_button-B_l-Xpaw.js": {
+    "file": "assets/button-B_l-Xpaw.js",
+    "name": "button",
+    "imports": [
+      "_rolldown-runtime-Dl_DZoUm.js",
+      "src/main.tsx"
+    ]
+  },
+  "_device-C126eHen.js": {
+    "file": "assets/device-C126eHen.js",
+    "name": "device",
+    "imports": [
+      "_rolldown-runtime-Dl_DZoUm.js",
+      "src/main.tsx",
+      "_button-B_l-Xpaw.js",
+      "_api-DgS32G4c.js"
+    ]
+  },
+  "_input-COvoOteL.js": {
+    "file": "assets/input-COvoOteL.js",
+    "name": "input",
+    "imports": [
+      "_rolldown-runtime-Dl_DZoUm.js",
+      "src/main.tsx",
+      "_button-B_l-Xpaw.js"
+    ]
+  },
+  "_rolldown-runtime-Dl_DZoUm.js": {
+    "file": "assets/rolldown-runtime-Dl_DZoUm.js",
+    "name": "rolldown-runtime"
+  },
+  "_time-W153lJ-m.js": {
+    "file": "assets/time-W153lJ-m.js",
+    "name": "time",
+    "imports": [
+      "_rolldown-runtime-Dl_DZoUm.js",
+      "src/main.tsx",
+      "_button-B_l-Xpaw.js"
+    ]
+  },
+  "src/main.tsx": {
+    "file": "assets/main-BQ-pDaRc.js",
+    "name": "main",
+    "src": "src/main.tsx",
+    "isEntry": true,
+    "imports": [
+      "_rolldown-runtime-Dl_DZoUm.js"
+    ],
+    "dynamicImports": [
+      "src/views/intake.tsx",
+      "src/views/ticket.tsx",
+      "src/views/my-tickets.tsx",
+      "src/views/error.tsx"
+    ],
+    "css": [
+      "assets/main-C6p-sjw-.css"
+    ]
+  },
+  "src/views/error.tsx": {
+    "file": "assets/error-D7abWYkN.js",
+    "name": "error",
+    "src": "src/views/error.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_WarningCircle.es-BA4B0Z6j.js",
+      "_button-B_l-Xpaw.js",
+      "src/main.tsx"
+    ]
+  },
+  "src/views/intake.tsx": {
+    "file": "assets/intake-DTIJ2dhk.js",
+    "name": "intake",
+    "src": "src/views/intake.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-Dl_DZoUm.js",
+      "src/main.tsx",
+      "_device-C126eHen.js",
+      "_button-B_l-Xpaw.js",
+      "_api-DgS32G4c.js",
+      "_input-COvoOteL.js"
+    ]
+  },
+  "src/views/my-tickets.tsx": {
+    "file": "assets/my-tickets-HNIP5ZhS.js",
+    "name": "my-tickets",
+    "src": "src/views/my-tickets.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-Dl_DZoUm.js",
+      "src/main.tsx",
+      "_time-W153lJ-m.js",
+      "_input-COvoOteL.js",
+      "_button-B_l-Xpaw.js",
+      "_WarningCircle.es-BA4B0Z6j.js",
+      "_api-DgS32G4c.js"
+    ]
+  },
+  "src/views/ticket.tsx": {
+    "file": "assets/ticket-CzxggBUP.js",
+    "name": "ticket",
+    "src": "src/views/ticket.tsx",
+    "isDynamicEntry": true,
+    "imports": [
+      "_rolldown-runtime-Dl_DZoUm.js",
+      "src/main.tsx",
+      "_time-W153lJ-m.js",
+      "_button-B_l-Xpaw.js",
+      "_WarningCircle.es-BA4B0Z6j.js",
+      "_device-C126eHen.js",
+      "_api-DgS32G4c.js"
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-{% extends 'base.html' %}
+{% extends 'portal_base.html' %}
 {% block title %}{{ customer_copy.my_open_title }} · Deskline{% endblock %}
 {% block content %}
 <div class="narrow my-tickets">
@@ -12,3 +12,4 @@
     </form>
 </div>
 {% endblock %}
+{% block portal %}{{ portal_data('my-open', token=token, confirm=confirm) }}{% endblock %}
