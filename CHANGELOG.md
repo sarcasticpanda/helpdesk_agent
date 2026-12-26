@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.0: customer portal, email and integrations
+
+New:
+
+- **Customer portal**: the support form, the ticket page and My tickets are now a React app on top of the server pages. A guided chat asks for the problem, a subject and an email address one at a time, then shows the request to check before sending; the simple form is one click away. The ticket page refreshes by itself when the team replies. With scripts off, the server pages still work as before. Sending twice by a double click creates one ticket. See [docs/PORTAL.md](docs/PORTAL.md).
+- **My tickets**: customers enter their email address and get a sign-in link for 30 minutes, then see and answer all their tickets. Tickets created in the same browser are listed on the support page.
+- **Customer email and Outbox**: the receipt, every support reply, a replaced private link and the My tickets link are written as emails. With the `HELPDESK_SMTP_` settings they are sent; without them nothing is sent. Admins read every email under **Outbox**. Migration 007. See [docs/CUSTOMER_EMAIL.md](docs/CUSTOMER_EMAIL.md).
+- **Integrations**: admins create connection keys for a ticket API under `/api/v1` and webhooks that forward staff replies, signed with a shared secret. The API guide opens from the Integrations page. Migration 006. See [docs/API.md](docs/API.md).
+- **Generate draft** and **Show in English** show the assistant at work: the button says "Drafting a reply…" or "Translating…", and a line under the message box says what it is doing. Every form shows that it is sending and ignores a second click.
+- **Dark mode** switch in the sidebar, kept per browser.
+
+Changed:
+
+- New look: light by default, with a pale green background and sidebar, one green accent, the Geist font and Phosphor icons. The ticket side panel is one panel, tags are neutral unless their colour means something, and the queue counts are one row of chips. The request form fits on one laptop screen.
+- Queue filters fold behind **More filters** unless one is set, and the heading says which list is showing. Empty lists link to the next useful place.
+
 ## 1.1.0 — workspace and polish release
 
 A redesign of every screen for agents working against reply deadlines, saved replies, English translation for agents, a new reports page with CSV export, and fixes from an audit of 1.0.0.

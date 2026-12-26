@@ -1,6 +1,6 @@
 # Deskline multilingual helpdesk
 
-Deskline (package `cehpoint-helpdesk`) is a self-hosted helpdesk for English, Hindi, and Bangla, including Hinglish and Banglish. It accepts web and JSON tickets, routes them to team queues, and supports editable replies, internal notes, status changes, SLA tracking, routing reports, and cross-team sharing and approvals. This is the `1.1.0` release for the Cehpoint assessment. See the [changelog](CHANGELOG.md) for what changed since `1.0.0`.
+Deskline (package `cehpoint-helpdesk`) is a self-hosted helpdesk for English, Hindi, and Bangla, including Hinglish and Banglish. It accepts web and JSON tickets, routes them to team queues, and supports editable replies, internal notes, status changes, SLA tracking, routing reports, and cross-team sharing and approvals. This is the `1.2.0` release for the Cehpoint assessment. See the [changelog](CHANGELOG.md) for what changed in each release.
 
 ## What we are building
 
@@ -102,6 +102,10 @@ A model that is down, busy, rejects its key, or writes an unusable reply hands o
 3. Open the ticket. Under **Ownership**, open **Transfer to another team**, pick the team in **Send to**, and fill in **Reason for the transfer**. Answer **Was the first route right?**: say yes when the first team was right and the case simply needs another team (a handoff), or no when the first route was a mistake (a routing correction, counted in Reports).
 4. Select **Show in English** under a Hindi or Bangla message to read it in English (only staff see this). Start the reply from a **Saved reply** in the customer's writing form (select **Insert**) or **Generate draft**, edit it, and select **Send reply**; the list next to it can also set the ticket to waiting or resolved in the same step. Open the private thread link to see the exact customer-visible reply. Choose **Internal note** above the message box for staff-only messages. What you type stays in the browser until it is sent.
 5. Use **Reports** to see tickets by team, writing form and category, first reply times against the targets, and routing reviews, and select **Download CSV** for a spreadsheet of the same tickets. Team members see only the tickets they can open. Sign in as `admin` to add or edit saved replies under **Replies**, and open **Routing** to edit routing rules, share rules, or the Triage confidence threshold.
+
+6. Customers can come back without the private link: **My tickets** asks for their email address and sends a sign-in link that works for 30 minutes. With email off (the default), every customer email is kept in **Outbox** for admins, so open the link from there. Set the `HELPDESK_SMTP_` settings described in [docs/CUSTOMER_EMAIL.md](docs/CUSTOMER_EMAIL.md) to really send them.
+7. Admins connect other systems under **Integrations**: a connection key for the ticket API ([docs/API.md](docs/API.md)) and signed webhooks that forward staff replies.
+8. The app is light by default. **Dark mode** at the bottom of the sidebar switches the staff and customer pages to dark in that browser.
 
 Use **Import** to upload or paste a batch of up to 100 UTF-8 messages. An identical retry of a previously imported `message_id` returns the same ticket number.
 
