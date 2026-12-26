@@ -9,6 +9,7 @@ from .auth import digest
 from .classification import Classifier
 from .db import Database
 from .errors import Invalid
+from .events import emit
 from .routing import load_policy, select_route
 from .sla import first_response_due, utc_now
 from .teams import on_ticket_created
@@ -88,6 +89,8 @@ def create_ticket(database: Database, classifier: Classifier, submission: Submis
         )
         audit(db, cursor.lastrowid, None, "Received", decision.reason)
         on_ticket_created(db, cursor.lastrowid, reference, decision.queue, asdict(labels), alert=submission.source != "sample")
+        if submission.source != "sample":
+            emit(db, "ticket.created", cursor.lastrowid, source=submission.source, token=token)
     if submission.source != "sample":
         LOGGER.info("ticket created reference=%s source=%s queue=%s language=%s urgency=%s", reference, submission.source,
                     decision.queue, labels.language or "-", labels.urgency or "-")

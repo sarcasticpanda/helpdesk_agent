@@ -27,6 +27,10 @@ class Settings:
     drafts_provider: str = "auto"
     drafts_context_tokens: int = 4096
     drafts_fallbacks: tuple[DraftModel, ...] = ()
+    # Off unless loaded from the environment, so test apps don't start the delivery loop.
+    background_jobs: bool = False
+    # The address customers and webhooks see, for links in emails, such as https://help.example.com.
+    public_url: str = "http://127.0.0.1:8000"
 
     @property
     def draft_models(self) -> tuple[DraftModel, ...]:
@@ -64,6 +68,8 @@ class Settings:
             drafts_provider=os.getenv("HELPDESK_MODEL_PROVIDER", drafts.get("provider", default.drafts_provider)),
             drafts_context_tokens=int(os.getenv("HELPDESK_MODEL_CONTEXT", str(drafts.get("context_tokens", default.drafts_context_tokens)))),
             drafts_fallbacks=fallbacks,
+            background_jobs=os.getenv("HELPDESK_BACKGROUND_JOBS", "1") == "1",
+            public_url=(os.getenv("HELPDESK_PUBLIC_URL", "").strip() or default.public_url).rstrip("/"),
         )
 
 

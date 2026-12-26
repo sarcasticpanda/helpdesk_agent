@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from .audit import audit
 from .auth import digest
 from .errors import Invalid
+from .events import emit
 from .labels import LABELS, QUEUES, STATUSES
 from .sla import first_response_due, utc_now
 from .teams import pending_approval_teams, team_member_ids, team_name, transfer, warn_orphaned_approvals
@@ -52,10 +53,10 @@ def append_message(db, ticket_id: int, *, user_id: int | None, body: str, intern
             raise Invalid("This action was already used. Reload the ticket to send another message.")
         return False
     timestamp = utc_now().isoformat()
-    db.execute(
+    message_id = db.execute(
         "INSERT INTO messages(ticket_id, user_id, author, visibility, body, created_at, action_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
         (ticket_id, user_id, author, visibility, cleaned, timestamp, action_id),
-    )
+    ).lastrowid
     if internal:
         return True
     if user_id:
@@ -69,6 +70,8 @@ def append_message(db, ticket_id: int, *, user_id: int | None, body: str, intern
         if previous in ("waiting", "resolved"):
             db.execute("UPDATE tickets SET status = 'in_progress' WHERE id = ?", (ticket_id,))
             audit(db, ticket_id, None, "Reopened by customer", f"{STATUSES[previous]} → {STATUSES['in_progress']}. The customer sent a new message.")
+            emit(db, "ticket.status_changed", ticket_id, previous=previous, status="in_progress", user_id=None)
+    emit(db, "message.public", ticket_id, author=author, body=cleaned, message_id=message_id, user_id=user_id)
     return True
 
 
@@ -168,6 +171,7 @@ def update_settings(db, staff: dict, ticket, change: SettingsChange) -> None:
         audit(db, ticket["id"], staff["id"], "Initial route reviewed", f"Expected {QUEUES[review]}. {reason}")
     if change.status != ticket["status"]:
         audit(db, ticket["id"], staff["id"], "Status changed", f"{STATUSES[ticket['status']]} → {STATUSES[change.status]}")
+        emit(db, "ticket.status_changed", ticket["id"], previous=ticket["status"], status=change.status, user_id=staff["id"])
     if any(ticket[key] != value for key, value in labels.items()):
         audit(db, ticket["id"], staff["id"], "Labels updated", ", ".join(LABELS[key].get(value, "Uncertain") for key, value in labels.items()))
 
@@ -177,4 +181,5 @@ def renew_access_link(db, staff: dict, ticket) -> str:
     token = secrets.token_urlsafe(32)
     db.execute("UPDATE tickets SET access_hash = ? WHERE id = ?", (digest(token), ticket["id"]))
     audit(db, ticket["id"], staff["id"], "Private link renewed", "A new customer access link was issued.")
+    emit(db, "ticket.link_renewed", ticket["id"], token=token, user_id=staff["id"])
     return token

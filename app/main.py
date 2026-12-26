@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import secrets
@@ -13,6 +14,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException
 
 from .auth import SESSION_COOKIE, bootstrap_staff, csrf_token, current_user
+from .background import run_jobs
 from .classification import Classifier
 from .customer_copy import customer_context
 from .db import Database
@@ -94,7 +96,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if load_samples:
             LOGGER.info("sample tickets loaded added=%s", seed_samples(database, app.state.classifier, settings.samples))
         LOGGER.info("helpdesk ready draft_model=%s", settings.drafts_model)
+        jobs = asyncio.create_task(run_jobs(database, settings)) if settings.background_jobs else None
         yield
+        if jobs:
+            jobs.cancel()
 
     app = FastAPI(title="Deskline Helpdesk", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.database, app.state.templates = settings, database, templates
