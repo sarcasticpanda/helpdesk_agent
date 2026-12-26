@@ -26,6 +26,7 @@
 {% if not panel %}{% include '_error.html' %}{% endif %}
 {% if notice %}<p class="notice" role="status" tabindex="-1" autofocus>{{ notice }}</p>{% endif %}
 {% if thread_link %}<p class="notice" role="status" tabindex="-1" autofocus>New private link created. <a href="{{ thread_link }}">Open the customer’s page</a> and copy its address to send to the customer. The old link no longer works.</p>{% endif %}
+{% if thread_link and mail_enabled %}<p class="notice" role="status">We also emailed the new link to the customer.</p>{% endif %}
 {% if not can_work %}<p class="notice shared-notice" role="note">This ticket belongs to the {{ queues[ticket.queue] }} team and is shared with you. You can read it, add internal notes, and decide approvals for your team.{% if approvals|selectattr('can_decide')|list %} <a href="#teams-heading">Decide the approval</a>{% endif %}</p>{% endif %}
 
 <dl class="fact-bar" aria-label="Ticket facts">

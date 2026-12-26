@@ -24,5 +24,6 @@
         <div><button class="button primary">{{ customer_copy.send }}</button></div>
     </form>
 </div>
+<div hidden data-device-ticket data-reference="{{ ticket.reference }}" data-subject="{{ ticket.subject }}"></div>
 <script src="/static/customer.js" defer></script>
 {% endblock %}

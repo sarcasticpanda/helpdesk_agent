@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block title %}Outbox · Deskline{% endblock %}
+{% block content %}
+<div class="page-heading">
+    <div>
+        <h1>Outbox</h1>
+        <p class="muted">Every email the helpdesk writes to customers: ticket receipts, support replies, new private links and My tickets sign-in links. Newest first.</p>
+    </div>
+</div>
+{% include '_mail_status.html' %}
+{% if emails %}
+<section class="surface compact" aria-labelledby="outbox-title">
+    <div class="section-heading"><h2 id="outbox-title">Emails</h2><span class="hint">{% for key, label in email_statuses.items() if counts.get(key) %}{{ counts[key] }} {{ label|lower }}{{ ', ' if not loop.last }}{% endfor %}</span></div>
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="outbox-title">
+        <table class="data-table outbox-table">
+            <thead><tr><th scope="col">To</th><th scope="col">Subject</th><th scope="col">Kind</th><th scope="col">Ticket</th><th scope="col">Status</th><th scope="col">Written</th></tr></thead>
+            <tbody>
+                {% for email in emails %}
+                <tr>
+                    <td>{{ email.recipient }}</td>
+                    <td><a href="/staff/outbox/{{ email.id }}"{{ text_attrs(email.subject) }}>{{ email.subject }}</a></td>
+                    <td>{{ kinds[email.kind] }}</td>
+                    <td>{% if email.reference %}<a class="reference" href="/staff/tickets/{{ email.reference }}">{{ email.reference }}</a>{% else %}<span class="muted">None</span>{% endif %}</td>
+                    <td><span class="tag {{ status_tags[email.status] }}">{{ email_statuses[email.status] }}</span></td>
+                    <td>{{ when(email.created_at) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if page_no > 1 or has_next %}
+    <nav class="pager" aria-label="Outbox pages">
+        <span>Page {{ page_no }}</span>
+        <span class="pager-links">
+            {% if page_no > 1 %}<a href="/staff/outbox?page_no={{ page_no - 1 }}">Newer emails</a>{% endif %}
+            {% if has_next %}<a href="/staff/outbox?page_no={{ page_no + 1 }}">Older emails</a>{% endif %}
+        </span>
+    </nav>
+    {% endif %}
+</section>
+{% elif page_no > 1 %}
+<div class="surface empty-state"><h2>No more emails</h2><p><a href="/staff/outbox">Go to the newest emails</a></p></div>
+{% else %}
+<div class="surface empty-state"><h2>No emails yet</h2><p>When a customer sends a ticket, gets a reply, gets a new private link, or asks for a My tickets sign-in link, the email shows up here.</p></div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends 'base.html' %}
+{% block title %}{{ ticket.reference }} · Deskline{% endblock %}
+{% block content %}
+<div class="narrow customer-thread my-ticket">
+    {% include '_language_picker.html' %}
+    <p class="small"><a href="/my-tickets?lang={{ customer_language }}">{{ customer_copy.my_all }}</a></p>
+    <div class="page-heading">
+        <div>
+            <p class="muted small ticket-number">{{ customer_copy.reference }} <span class="reference">{{ ticket.reference }}</span> <span class="tag status-tag{% if ticket.status == 'resolved' %} resolved{% endif %}"><span class="visually-hidden">{{ customer_copy.status }}: </span>{{ customer_copy.get(ticket.status, statuses[ticket.status]) }}</span></p>
+            <h1 class="customer-subject"{{ text_attrs(ticket.subject) }}>{{ ticket.subject }}</h1>
+        </div>
+    </div>
+    {% if ticket.status != 'resolved' and not messages|selectattr('author', 'equalto', 'agent')|list %}<p class="lead-note">{{ customer_copy.received }}</p>{% endif %}
+    <section aria-labelledby="conversation-title"><h2 id="conversation-title" class="conversation-title">{{ customer_copy.conversation }}</h2>{% include '_messages.html' %}</section>
+    <form class="surface fields" method="post" action="/my-tickets/{{ ticket.reference }}?lang={{ customer_language }}">
+        {% if customer_error %}<p class="notice error" id="reply-error" role="alert" tabindex="-1" autofocus>{{ customer_error }}</p>{% endif %}
+        <input type="hidden" name="csrf" value="{{ customer.csrf }}">
+        <input type="hidden" name="action_id" value="{{ action_id }}">
+        <input type="hidden" name="ui_language" value="{{ customer_language }}">
+        <label>{{ customer_copy.followup }}<textarea name="body" rows="4" maxlength="6000"{{ text_attrs(body) }} required{% if customer_error and error_field == 'body' %} aria-invalid="true" aria-describedby="reply-error"{% endif %}>{{ body }}</textarea></label>
+        <div><button class="button primary">{{ customer_copy.send }}</button></div>
+    </form>
+</div>
+<script src="/static/customer.js" defer></script>
+{% endblock %}

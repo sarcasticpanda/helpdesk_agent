@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}{{ customer_copy.my_sent_title }} · Deskline{% endblock %}
+{% block content %}
+<div class="narrow my-tickets">
+    {% include '_language_picker.html' %}
+    <section class="surface" aria-labelledby="sent-title">
+        <h1 id="sent-title">{{ customer_copy.my_sent_title }}</h1>
+        <p class="notice" role="status">{{ customer_copy.my_sent }}</p>
+        <p class="muted small">{{ customer_copy.my_sent_help }}</p>
+        <div class="page-actions"><a class="button secondary" href="/my-tickets?lang={{ customer_language }}">{{ customer_copy.my_again }}</a></div>
+    </section>
+</div>
+{% endblock %}

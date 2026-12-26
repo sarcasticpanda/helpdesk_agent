@@ -1,0 +1,5 @@
+{% if config.mail_enabled %}
+<p class="notice mail-status" role="note">Email is on. Customer emails go out through {{ config.smtp_host }}:{{ config.smtp_port }} ({{ config.smtp_security }}) from {{ config.mail_from }}.</p>
+{% else %}
+<p class="notice mail-status" role="note">Email is off, so nothing is sent. Each email is kept here so you can see what the customer would get. To send them, set HELPDESK_SMTP_HOST and the other HELPDESK_SMTP_ settings, then restart the app. docs/CUSTOMER_EMAIL.md explains each setting.</p>
+{% endif %}
