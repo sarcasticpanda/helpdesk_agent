@@ -9,7 +9,9 @@ A helpdesk that reads Hindi, Bangla and English, including Hinglish and Banglish
 
 A 6 minute walkthrough: install, a customer reporting a hacked account in Hinglish, the Security team replying, a JSON import in three languages, a reroute, reports and the admin pages.
 
-[![Open the demo video](docs/images/ticket-security-urgent.jpg)](https://drive.google.com/drive/folders/1RSrt5cdZyEs8P0CtLrDqS61xXcyXpHEn?usp=sharing)
+[![Play the demo video](docs/images/ticket-security-urgent.jpg)](https://drive.google.com/file/d/1YjC0D1HFywI5_HzivsnNDXet9tYNlNXZ/view)
+
+Click the picture to play the video. The source zip is [here](https://drive.google.com/file/d/1_RfJ5c0gr9dUsf0L85PB-u0OrQJ_G5-g/view).
 
 ## Why it stands out
 
