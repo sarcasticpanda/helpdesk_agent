@@ -64,7 +64,7 @@
             {% for key in ('queue', 'view', 'sla') %}{% if filters[key] %}<input type="hidden" name="{{ key }}" value="{{ filters[key] }}">{% endif %}{% endfor %}
             <label class="search-field"><span>Search <span class="hint">subject, message text, ticket number or email</span></span><input name="search" type="search" value="{{ search }}"></label>
             <label>Status<select name="status"><option value="">Any status</option>{% for key, name in statuses.items() %}<option value="{{ key }}" {% if key == active_status %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
-            <label>Written in<select name="writing"><option value="">Any language</option>{% for key, pair in writing_filters.items() %}<option value="{{ key }}" {% if key == filters.writing %}selected{% endif %}>{{ writing_form(pair[0], pair[1]) }}</option>{% endfor %}</select></label>
+            <label>Written in<select name="writing"><option value="">Any language</option>{% for key, pair in writing_filters.items() %}<option value="{{ key }}" {% if key == filters.writing %}selected{% endif %}>{{ writing_form(pair[0], pair[1]) if pair[0] else 'Mixed or uncertain' }}</option>{% endfor %}</select></label>
             <label>Urgency<select name="urgency"><option value="">Any urgency</option>{% for key, name in labels.urgency.items() %}<option value="{{ key }}" {% if key == filters.urgency %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
             <label>Category<select name="category"><option value="">Any category</option>{% for key, name in labels.category.items() %}<option value="{{ key }}" {% if key == filters.category %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
             <label>Sort<select name="sort">{% for key, name in sorts.items() %}<option value="{{ key }}" {% if key == filters.sort %}selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
@@ -97,7 +97,7 @@
                         <span>{{ writing_form(ticket.language, ticket.script) }}</span>
                         <span>{{ labels.category.get(ticket.category, 'Category uncertain') }}</span>
                         <span>Received {{ ago(ticket.created_at) }}</span>
-                        {% if waiting_on_us %}<span class="tag high">Customer replied {{ ago(ticket.last_activity) }}</span>{% endif %}
+                        {% if waiting_on_us %}<span class="tag high">Customer replied {{ ago(ticket.last_customer_at) }}</span>{% endif %}
                     </span>
                 </td>
                 <td class="col-team">{{ queues[ticket.queue] }}</td>

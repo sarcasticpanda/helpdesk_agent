@@ -263,14 +263,17 @@ def test_csv_export_is_excel_friendly_and_safe(desk):
     formula = create_ticket(database, FixedClassifier("billing"), validated_submission("c@example.com", '=HYPERLINK("http://x.test","Open")', "Help")).reference
     bangla = create_ticket(database, FixedClassifier("billing"), validated_submission("c@example.com", "আমার টাকা কেটে নেওয়া হয়েছে", "সাহায্য করুন")).reference
     plain = new_ticket(database, "technical")
+    # Excel set to a semicolon separator (common in Europe) would split an unquoted cell here and run "=1+1".
+    semicolon = create_ticket(database, FixedClassifier("billing"), validated_submission("c@example.com", "refund;=1+1 payment failed", "Help")).reference
     admin, _ = signed_in(app, "admin")
 
     response = admin.get("/staff/reports.csv")
     assert response.status_code == 200 and response.headers["content-type"] == "text/csv; charset=utf-8"
     assert response.headers["content-disposition"] == 'attachment; filename="deskline-tickets-all-all.csv"'
-    assert response.content.startswith(b"\xef\xbb\xbf" + b"reference,subject,created_at,")
+    assert response.content.startswith(b"\xef\xbb\xbf" + b'"reference","subject","created_at",')
+    assert '"refund;=1+1 payment failed"' in response.content.decode("utf-8")  # every cell is quoted
     rows = {row["reference"]: row for row in csv_rows(response)}
-    assert set(rows) == {formula, bangla, plain}
+    assert set(rows) == {formula, bangla, plain, semicolon}
     assert rows[formula]["subject"] == "'=HYPERLINK(\"http://x.test\",\"Open\")"
     assert rows[bangla]["subject"] == "আমার টাকা কেটে নেওয়া হয়েছে"
     assert rows[plain] | {"reference": "", "created_at": ""} == {

@@ -43,12 +43,24 @@ VIEWS = {"mine": "Assigned to me", "unassigned": "Unassigned", "replied": "Custo
 SORTS = {"due": "Reply due first", "newest": "Newest first", "urgency": "Most urgent first"}
 SLA_FILTERS = {"overdue": "Overdue", "due_soon": "Due within an hour"}
 WRITING_FILTERS = {"en": ("en", "latin"), "hi": ("hi", "devanagari"), "hinglish": ("hi", "latin"), "bn": ("bn", "bengali"),
-                   "banglish": ("bn", "latin")}
-# Each ticket with the author of its latest public message and its latest activity, for the list and its filters.
+                   "banglish": ("bn", "latin"), "mixed": (None, None)}  # mixed: mixed script or no clear language, as in Reports
+
+
+def writing_condition(choice: str) -> tuple[str, tuple]:
+    if choice == "mixed":
+        forms = [pair for pair in WRITING_FILTERS.values() if pair[0]]
+        either = " OR ".join("(COALESCE(t.language, '') = ? AND COALESCE(t.script, '') = ?)" for _ in forms)
+        return f"NOT ({either})", tuple(value for pair in forms for value in pair)
+    if choice:
+        return "(t.language = ? AND t.script = ?)", WRITING_FILTERS[choice]
+    return "1 = 1", ()
+# Each ticket with the author of its latest public message and the time the customer last wrote, for the list and its
+# filters. Internal notes never change either, so a note can't hide a waiting customer.
 TICKET_ROWS = (
     "(SELECT tickets.*, "
     "(SELECT author FROM messages m WHERE m.ticket_id = tickets.id AND m.visibility = 'public' ORDER BY m.id DESC LIMIT 1) AS last_author, "
-    "(SELECT max(created_at) FROM messages m WHERE m.ticket_id = tickets.id) AS last_activity FROM tickets) t"
+    "(SELECT max(created_at) FROM messages m WHERE m.ticket_id = tickets.id AND m.author = 'customer') AS last_customer_at "
+    "FROM tickets) t"
 )
 OPEN = "t.status != 'resolved'"
 NEEDS_FIRST_REPLY = f"t.first_reply_at IS NULL AND {OPEN}"
@@ -56,7 +68,7 @@ CUSTOMER_REPLIED = f"t.first_reply_at IS NOT NULL AND t.last_author = 'customer'
 ORDER = {
     # Unanswered tickets by deadline, then follow-ups waiting on us (oldest first), then the rest, newest first.
     "due": "(t.status = 'resolved'), CASE WHEN t.first_reply_at IS NULL THEN 0 WHEN t.last_author = 'customer' THEN 1 ELSE 2 END, "
-           "CASE WHEN t.first_reply_at IS NULL THEN t.due_at WHEN t.last_author = 'customer' THEN t.last_activity END, "
+           "CASE WHEN t.first_reply_at IS NULL THEN t.due_at WHEN t.last_author = 'customer' THEN t.last_customer_at END, "
            "t.created_at DESC, t.id DESC",
     "newest": "t.created_at DESC, t.id DESC",
     "urgency": "(t.status = 'resolved'), CASE t.urgency WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 ELSE 2 END, t.due_at, t.id DESC",
@@ -71,7 +83,9 @@ def own_teams(staff: dict) -> tuple[str, tuple]:
     return f"t.queue IN ({','.join('?' * len(teams))})", teams
 
 
-def view_condition(staff: dict, view: str) -> tuple[str, tuple]:
+def view_condition(staff: dict, view: str, *, searching: bool = False) -> tuple[str, tuple]:
+    """The tickets a queue view lists. Without a view the list is the person's own team queues, since other teams'
+    shared tickets have their own view and can only take notes; a search looks at every ticket the person can open."""
     teams = tuple(staff["teams"]) or ("",)
     marks = ",".join("?" * len(teams))
     if view == "mine":
@@ -87,7 +101,7 @@ def view_condition(staff: dict, view: str) -> tuple[str, tuple]:
         return f"{shared} AND t.queue NOT IN ({marks})", (*args, *teams)
     if view == "approvals":
         return awaiting_condition(staff)
-    return "1 = 1", ()
+    return ("1 = 1", ()) if searching else own_teams(staff)
 
 
 def sla_condition(choice: str, now: str, soon: str) -> tuple[str, tuple]:
@@ -128,22 +142,24 @@ def queues_page(request: Request, queue: str = "", status: str = "", search: str
     now = utc_now()
     now_text, soon_text = now.isoformat(), (now + timedelta(hours=1)).isoformat()
     visible, visible_args = visible_condition(staff)
-    scoped, scoped_args = view_condition(staff, view)
+    scoped, scoped_args = view_condition(staff, view, searching=bool(search))
+    owned, owned_args = own_teams(staff)
     timed, timed_args = sla_condition(sla, now_text, soon_text)
-    language, script = WRITING_FILTERS.get(writing, ("", ""))
+    written, written_args = writing_condition(writing)
     where = (
-        f"WHERE {visible} AND {scoped} AND {timed} AND (? = '' OR t.queue = ?) AND (? = '' OR t.status = ?) "
-        "AND (? = '' OR (t.language = ? AND t.script = ?)) AND (? = '' OR t.urgency = ?) AND (? = '' OR t.category = ?) "
+        f"WHERE {visible} AND {scoped} AND {timed} AND {written} AND (? = '' OR t.queue = ?) AND (? = '' OR t.status = ?) "
+        "AND (? = '' OR t.urgency = ?) AND (? = '' OR t.category = ?) "
         "AND (? = '' OR instr(lower(t.subject), lower(?)) > 0 OR instr(lower(t.reference), lower(?)) > 0 "
         "OR instr(lower(t.email), lower(?)) > 0 "
         "OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND instr(lower(m.body), lower(?)) > 0))"
     )
-    values = (*visible_args, *scoped_args, *timed_args, queue, queue, status, status, language, language, script,
+    values = (*visible_args, *scoped_args, *timed_args, *written_args, queue, queue, status, status,
               urgency, urgency, category, category, search, search, search, search, search)
     team_queues = QUEUES if staff["role"] == "admin" else {key: name for key, name in QUEUES.items() if key in staff["teams"]}
     with database(request).connect() as db:
         counts = {row["queue"]: row["count"] for row in db.execute(
-            f"SELECT t.queue, count(*) AS count FROM tickets t WHERE {visible} AND {OPEN} GROUP BY t.queue", visible_args,
+            f"SELECT t.queue, count(*) AS count FROM tickets t WHERE {visible} AND {owned} AND {OPEN} GROUP BY t.queue",
+            (*visible_args, *owned_args),
         )}
         view_counts = {}
         for key in VIEWS:
@@ -154,7 +170,8 @@ def queues_page(request: Request, queue: str = "", status: str = "", search: str
         summary = {}
         for key in SLA_FILTERS:
             condition, args = sla_condition(key, now_text, soon_text)
-            summary[key] = db.execute(f"SELECT count(*) FROM tickets t WHERE {visible} AND {condition}", (*visible_args, *args)).fetchone()[0]
+            summary[key] = db.execute(f"SELECT count(*) FROM tickets t WHERE {visible} AND {owned} AND {condition}",
+                                      (*visible_args, *owned_args, *args)).fetchone()[0]
         result = db.execute(
             "SELECT t.*, COALESCE(NULLIF(a.display_name, ''), a.username) AS assignee_name "
             f"FROM {TICKET_ROWS} LEFT JOIN staff a ON a.id = t.assignee_id {where} ORDER BY {ORDER[sort]} LIMIT ? OFFSET ?",
@@ -197,7 +214,7 @@ async def take_next(request: Request):
 # Ticket page ----------------------------------------------------------------
 
 def ticket_page(request: Request, reference: str, *, error=None, composer="", composer_mode="public", then_status="",
-                thread_link=None, notice=None, translations=None, chosen_reply=None):
+                thread_link=None, notice=None, translations=None, chosen_reply=None, panel=None, submitted=None):
     staff = require_staff(request)
     with database(request).connect() as db:
         ticket, access = load_ticket(db, staff, reference, COLLABORATE)
@@ -219,9 +236,10 @@ def ticket_page(request: Request, reference: str, *, error=None, composer="", co
     unavailable = {ticket["queue"], *(share["team"] for share in shares)}
     return page(
         request, "ticket.html", status=422 if error else 200, ticket=ticket, access=access, history=history,
-        prediction=json.loads(ticket["prediction"]), action_id=secrets.token_urlsafe(18), error=error, composer=composer,
+        prediction=json.loads(ticket["prediction"]), labels_edited=any(row["event"] == "Labels updated" for row in history),
+        action_id=secrets.token_urlsafe(18), error=error, composer=composer,
         composer_mode=composer_mode, then_status=then_status, translations=translations or {}, thread_link=thread_link, chosen_reply=chosen_reply,
-        notice=notice, translatable=ticket["language"] != "en", approvals=[{**check, "can_decide": can_decide(staff, check, ticket["queue"])} for check in checks],
+        notice=notice, translatable=ticket["language"] != "en", panel=panel, submitted=submitted or {}, approvals=[{**check, "can_decide": can_decide(staff, check, ticket["queue"])} for check in checks],
         shares=shares, share_targets={key: name for key, name in QUEUES.items() if key not in unavailable},
         approval_targets={key: name for key, name in QUEUES.items() if key not in (ticket["queue"], "triage")},
         customer_tickets=customer_tickets, hidden_tickets=hidden_tickets,
@@ -233,16 +251,19 @@ def ticket_page(request: Request, reference: str, *, error=None, composer="", co
 def staff_ticket(request: Request, reference: str, done: str = ""):
     notices = {"assigned": "Assignment saved.", "shared": "Ticket shared.", "approval": "Approval request sent.", "decided": "Decision saved.",
                "saved": "Ticket updated.", "replied": "Reply sent to the customer.", "noted": "Internal note added.",
+               "withdrawn": "Approval request withdrawn.",
                "taken": "This ticket is now assigned to you.", "replied_waiting": "Reply sent. The ticket is waiting for the customer.",
                "replied_resolved": "Reply sent and the ticket is resolved."}
     staff = require_staff(request)
-    with database(request).connect(write=True) as db:
-        # Opening a ticket reads its notifications.
-        db.execute(
-            "UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL "
-            "AND ticket_id = (SELECT id FROM tickets WHERE reference = ?)",
-            (utc_now().isoformat(), staff["id"], reference),
-        )
+    with database(request).connect() as db:
+        ticket, _ = load_ticket(db, staff, reference, COLLABORATE)  # not found before anything is written
+        unread = db.execute("SELECT 1 FROM notifications WHERE user_id = ? AND ticket_id = ? AND read_at IS NULL LIMIT 1",
+                            (staff["id"], ticket["id"])).fetchone()
+    if unread:
+        with database(request).connect(write=True) as db:
+            # Opening a ticket reads its notifications.
+            db.execute("UPDATE notifications SET read_at = ? WHERE user_id = ? AND ticket_id = ? AND read_at IS NULL",
+                       (utc_now().isoformat(), staff["id"], ticket["id"]))
     if done != "link":
         return ticket_page(request, reference, notice=notices.get(done))
     # The new link travels in a short-lived cookie, so a refresh shows it again instead of replacing it a second time.
@@ -300,21 +321,24 @@ async def translate_message(request: Request, reference: str):
     staff, form = await staff_form(request)
     may_post(request, "translate", 30, 60)
     message_id = form_int(form, "message_id")
+    # The button belongs to the message box's form, so what the agent was writing comes back unchanged.
+    kept = dict(composer=form_text(form, "body", multiline=True), then_status=form_text(form, "then_status"),
+                composer_mode="internal" if form_text(form, "visibility") == "internal" else "public")
     with database(request).connect() as db:
         ticket, _ = load_ticket(db, staff, reference, COLLABORATE)
         message = db.execute(
             "SELECT id, body FROM messages WHERE id = ? AND ticket_id = ? AND author = 'customer'", (message_id, ticket["id"]),
         ).fetchone() if message_id is not None else None
     if message is None:
-        return ticket_page(request, reference, error="Choose a customer message to translate.")
+        return ticket_page(request, reference, error="Choose a customer message to translate.", **kept)
     try:
         text, used = await run_in_threadpool(translate_with_fallbacks, message["body"], settings(request).draft_models)
     except DraftError as exc:
-        return ticket_page(request, reference, error=f"{exc} The original message is unchanged.")
+        return ticket_page(request, reference, error=f"{exc} The original message is unchanged.", **kept)
     LOGGER.info("message translated reference=%s model=%s", reference, used.label)
     partial = len(message["body"].strip()) > TRANSLATION_SOURCE_CHARS
     translated = {"text": text, "model": used.label, "partial": partial, "limit": TRANSLATION_SOURCE_CHARS}
-    return ticket_page(request, reference, translations={message["id"]: translated})
+    return ticket_page(request, reference, translations={message["id"]: translated}, **kept)
 
 
 @router.post("/staff/tickets/{reference}/draft")
@@ -322,21 +346,23 @@ async def draft_reply(request: Request, reference: str):
     staff, form = await staff_form(request)
     may_post(request, "draft", 30, 60)
     composer = form_text(form, "body", multiline=True)
+    then_status = form_text(form, "then_status")
     with database(request).connect() as db:
         ticket, _ = load_ticket(db, staff, reference, WORK)
         public = thread(db, ticket["id"], public_only=True)
     if ticket["language"] not in LANGUAGES:
-        return ticket_page(request, reference, error="Choose a reply language under Correct the labels before generating a draft.", composer=composer)
+        return ticket_page(request, reference, error="Choose a reply language under Correct the labels before generating a draft.", composer=composer,
+                           then_status=then_status)
     config = settings(request)
     try:
         draft, used = await run_in_threadpool(
             draft_with_fallbacks, public, ticket["language"], ticket["script"], config.draft_models, category=ticket["category"],
         )
     except DraftError as exc:
-        return ticket_page(request, reference, error=str(exc), composer=composer)
+        return ticket_page(request, reference, error=str(exc), composer=composer, then_status=then_status)
     LOGGER.info("draft written reference=%s model=%s", reference, used.label)
     # Keep whatever the agent already typed and add the draft below it.
-    return ticket_page(request, reference, composer=f"{composer}\n\n{draft}" if composer else draft,
+    return ticket_page(request, reference, composer=f"{composer}\n\n{draft}" if composer else draft, then_status=then_status,
                        notice=f"Draft written by {used.label}. Check and edit it before sending.")
 
 
@@ -377,7 +403,11 @@ async def update_ticket(request: Request, reference: str):
             updated = db.execute("SELECT * FROM tickets WHERE id = ?", (ticket["id"],)).fetchone()
             still_visible = ticket_access(db, staff, updated) is not None
     except Invalid as exc:
-        return ticket_page(request, reference, error=str(exc))
+        # The transfer and label forms reopen with the error inside them and the choices kept.
+        panel = form_text(form, "panel")
+        kept = {key: form_text(form, key, multiline=key == "reason") for key in ("queue", "review_queue", "reason", *LABELS)}
+        return ticket_page(request, reference, error=str(exc), panel=panel if panel in ("transfer", "labels") else None,
+                           submitted=kept)
     if not still_visible:
         return RedirectResponse(f"/staff/queues?moved={reference}", 303)
     return back_to(reference, "saved")
@@ -465,4 +495,5 @@ async def answer_approval(request: Request, reference: str, approval_id: int):
     except Invalid as exc:
         return ticket_page(request, reference, error=str(exc))
     # A requester who has left the owning team can't open the ticket once their request is withdrawn.
-    return back_to(reference, "decided") if still_visible else RedirectResponse("/staff/queues", 303)
+    done = "withdrawn" if decision == "withdraw" else "decided"
+    return back_to(reference, done) if still_visible else RedirectResponse("/staff/queues", 303)

@@ -219,3 +219,133 @@ def test_show_in_english_says_when_only_the_start_of_a_long_message_was_translat
     agent, csrf = signed_in(app, "agent")
     page = agent.post(f"/staff/tickets/{reference}/translate", data={"csrf": csrf, "message_id": message_id}).text
     assert "Only the first 2,000 characters were translated." in page
+
+
+def version_of(page_text: str) -> str:
+    return re.search(r'name="version" value="([^"]+)"', page_text).group(1)
+
+
+def test_internal_notes_do_not_change_when_the_customer_replied(desk):
+    app, database, _ = desk
+    reference = make_ticket(database)
+    agent, csrf = signed_in(app, "agent")
+    url = f"/staff/tickets/{reference}"
+    agent.post(url + "/reply", data={"csrf": csrf, "body": "Please send the order number.", "action_id": action_id(agent.get(url))})
+    with database.connect(write=True) as db:
+        db.execute("UPDATE messages SET created_at = '2026-01-01T00:00:00+00:00' WHERE author = 'customer'")
+        db.execute("INSERT INTO messages(ticket_id, author, visibility, body, created_at) VALUES (?, 'customer', 'public', 'Order 7', '2026-01-02T00:00:00+00:00')",
+                   (row(database, reference)["id"],))
+    replied = re.compile(r"Customer replied ([^<]+)<")
+    before = replied.search(agent.get("/staff/queues?view=replied").text).group(1)
+    agent.post(url + "/reply", data={"csrf": csrf, "body": "Checked the payment log.", "visibility": "internal", "action_id": action_id(agent.get(url))})
+    assert replied.search(agent.get("/staff/queues?view=replied").text).group(1) == before != "just now"
+
+
+def test_labels_changed_by_routing_say_so_and_only_staff_edits_say_set_by_staff(desk):
+    app, database, _ = desk
+    vague = create_ticket(database, __import__("test_hardening").FixedClassifier("billing"),
+                          validated_submission("c@example.com", "Hello", "Please help")).reference
+    agent, _ = signed_in(app, "agent")
+    page = agent.get(f"/staff/tickets/{vague}").text
+    assert "Set by routing" in page and "Set by staff" not in page
+    with database.connect(write=True) as db:
+        ticket = row(database, vague)
+        db.execute("UPDATE tickets SET category = 'account' WHERE id = ?", (ticket["id"],))
+        db.execute("INSERT INTO audit_events(ticket_id, user_id, event, detail, created_at) VALUES (?, ?, 'Labels updated', 'Account', ?)",
+                   (ticket["id"], staff(database, "agent")["id"], "2026-12-25T10:00:00+00:00"))
+    assert "Set by staff" in agent.get(f"/staff/tickets/{vague}").text
+
+
+def test_show_in_english_keeps_the_note_being_written_and_its_mode(desk, monkeypatch):
+    app, database, _ = desk
+    reference = make_ticket(database, subject="Paisa kat gaya", body="Mera paisa do baar kat gaya")
+    with database.connect(write=True) as db:
+        db.execute("UPDATE tickets SET language = 'hi', script = 'latin' WHERE reference = ?", (reference,))
+        message_id = db.execute("SELECT id FROM messages").fetchone()[0]
+    agent, csrf = signed_in(app, "agent")
+    url = f"/staff/tickets/{reference}"
+    page = agent.get(url).text
+    # The button posts the message box's form, so the box's text, mode and next status travel with it.
+    assert re.search(r'<button[^>]+form="composer"[^>]+formaction="[^"]+/translate"[^>]+formnovalidate', page)
+    typed = {"csrf": csrf, "message_id": message_id, "body": "Fraud team flagged this card", "visibility": "internal", "then_status": ""}
+
+    def broken(text, model):
+        raise DraftError("The translation model could not translate this message right now.")
+
+    for fake in (lambda text, model: "My money was taken twice", broken):
+        monkeypatch.setattr("app.drafts.translate_to_english", fake)
+        shown = agent.post(url + "/translate", data=typed).text
+        assert ">Fraud team flagged this card</textarea>" in shown
+        assert re.search(r'value="internal"\s+checked', shown)
+    monkeypatch.setattr("app.drafts.translate_to_english", lambda text, model: "My money was taken twice")
+    shown = agent.post(url + "/translate", data={**typed, "visibility": "public", "then_status": "waiting"}).text
+    assert re.search(r'value="public"\s+checked', shown) and re.search(r'<option value="waiting"\s+selected', shown)
+
+
+def test_a_blocked_resolve_is_not_left_selected_and_resolved_tickets_offer_no_approval_request(desk):
+    app, database, _ = desk
+    reference = make_ticket(database)
+    agent, csrf = signed_in(app, "agent")
+    url = f"/staff/tickets/{reference}"
+    assert "Only the Billing team can see this ticket." in agent.get(url).text
+    agent.post(url + "/approvals", data={"csrf": csrf, "team": "account", "request": "Confirm the refund"})
+    page = agent.post(url + "/reply", data={"csrf": csrf, "body": "Done.", "then_status": "resolved", "action_id": action_id(agent.get(url))})
+    assert page.status_code == 422 and not re.search(r'value="resolved"\s+selected', page.text)
+    assert "Only the Billing team can see this ticket." not in page.text  # Account was asked, so it can read it
+    with database.connect() as db:
+        approval = db.execute("SELECT id FROM approvals").fetchone()[0]
+    withdrawn = agent.post(url + f"/approvals/{approval}", data={"csrf": csrf, "decision": "withdraw"}, follow_redirects=False)
+    assert withdrawn.headers["location"] == url + "?done=withdrawn"
+    assert "Approval request withdrawn." in agent.get(url + "?done=withdrawn").text
+    with database.connect(write=True) as db:
+        db.execute("UPDATE tickets SET status = 'resolved' WHERE reference = ?", (reference,))
+    resolved = agent.get(url).text
+    assert "Another team must sign off first?" not in resolved and "Reopen the ticket to ask another team" in resolved
+
+
+def test_failed_transfers_and_label_fixes_reopen_with_the_choices_kept(desk):
+    app, database, _ = desk
+    reference = make_ticket(database)
+    agent, csrf = signed_in(app, "agent")
+    url = f"/staff/tickets/{reference}"
+    ticket = row(database, reference)
+    common = {"csrf": csrf, "version": version_of(agent.get(url).text), "status": ticket["status"], "language": ticket["language"],
+              "script": ticket["script"], "category": ticket["category"], "urgency": ticket["urgency"]}
+    failed = agent.post(url + "/settings", data={**common, "panel": "transfer", "queue": "technical", "review_queue": "handoff", "reason": "   "})
+    assert failed.status_code == 422
+    transfer = re.search(r'<details class="nested" open>\s*<summary>Transfer to another team</summary>(.*?)</details>', failed.text, re.S)
+    assert transfer and 'role="alert"' in transfer.group(1)
+    assert re.search(r'<option value="technical"\s+selected', transfer.group(1)) and re.search(r'value="handoff"\s+selected', transfer.group(1))
+    failed = agent.post(url + "/settings", data={**common, "panel": "labels", "queue": ticket["queue"], "urgency": "urgent",
+                                                 "review_queue": "account", "reason": ""})
+    assert failed.status_code == 422
+    labels = re.search(r'<details class="surface details-panel"\s+open>\s*<summary>Correct the labels</summary>(.*?)</details>', failed.text, re.S)
+    assert labels and 'role="alert"' in labels.group(1)
+    assert re.search(r'<option value="urgent"\s+selected', labels.group(1)) and re.search(r'<option value="account"\s+selected', labels.group(1))
+
+
+def test_default_list_and_deadline_cards_cover_own_teams_and_search_reaches_shared_tickets(desk):
+    from test_hardening import FixedClassifier
+    app, database, _ = desk
+    shared = create_ticket(database, FixedClassifier("security"), validated_submission("c@example.com", "Someone is in my account", "Strange logins")).reference
+    own = make_ticket(database, category="account", subject="Cannot change my phone number")
+    with database.connect(write=True) as db:
+        db.execute("UPDATE tickets SET due_at = '2020-01-01T00:00:00+00:00'")
+        db.execute("UPDATE tickets SET language = 'hi', script = 'mixed' WHERE reference = ?", (own,))
+    account, _ = signed_in(app, "account_agent")
+    assert shared in account.get("/staff/queues?view=shared").text  # the default share rule shares security with Account
+    listed = account.get("/staff/queues").text
+    assert own in listed and shared not in listed
+    overdue = account.get("/staff/queues?sla=overdue").text
+    assert own in overdue and shared not in overdue
+    assert shared in account.get(f"/staff/queues?search={shared}").text
+    mixed = account.get("/staff/queues?writing=mixed").text
+    assert own in mixed and "Mixed or uncertain" in mixed
+    assert own not in account.get("/staff/queues?writing=hi").text
+
+
+def test_signing_out_clears_drafts_kept_in_the_browser(desk):
+    app, _, _ = desk
+    agent, csrf = signed_in(app, "agent")
+    signed_out = agent.post("/staff/sign-out", data={"csrf": csrf}, follow_redirects=False)
+    assert signed_out.status_code == 303 and signed_out.headers["clear-site-data"] == '"storage"'

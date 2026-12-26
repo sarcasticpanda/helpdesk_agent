@@ -313,7 +313,7 @@ def tickets_csv(db, start: str | None, end: str | None, *, staff: dict | None = 
     tickets = load_tickets(db, start, end, staff=staff, now=now)
     stream = io.StringIO()
     stream.write("\ufeff")
-    writer = csv.writer(stream)
+    writer = csv.writer(stream, quoting=csv.QUOTE_ALL)  # a ';' can't split a cell open
     writer.writerow(CSV_HEADER)
     for ticket in tickets:
         writer.writerow([spreadsheet_safe(value) for value in (

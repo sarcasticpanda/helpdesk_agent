@@ -19,11 +19,11 @@
             <p lang="en">{{ translated.text }}</p>
         </div>
         {% elif translatable is defined and translatable %}
-        <form class="message-tools" method="post" action="/staff/tickets/{{ ticket.reference }}/translate">
-            <input type="hidden" name="csrf" value="{{ request.state.csrf }}">
-            <input type="hidden" name="message_id" value="{{ message.id }}">
-            <button class="button secondary small-button">Show in English</button>
-        </form>
+        {# Part of the message box's form, so translating keeps what the agent is writing. #}
+        <div class="message-tools">
+            <button class="button secondary small-button" form="composer" formaction="/staff/tickets/{{ ticket.reference }}/translate"
+                    formnovalidate name="message_id" value="{{ message.id }}">Show in English</button>
+        </div>
         {% endif %}
         {% endif %}
     </article>

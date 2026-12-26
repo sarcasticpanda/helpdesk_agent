@@ -69,6 +69,8 @@ async def signout(request: Request):
         db.execute("DELETE FROM sessions WHERE token_hash = ?", (digest(request.cookies[SESSION_COOKIE]),))
     response = RedirectResponse("/staff/sign-in", 303)
     response.delete_cookie(SESSION_COOKIE)
+    # Unsent replies kept in this browser can hold customer details, so they go with the session on shared computers.
+    response.headers["Clear-Site-Data"] = '"storage"'
     return response
 
 
