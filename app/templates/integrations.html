@@ -11,7 +11,7 @@
         <h1>Integrations</h1>
         <p class="muted">Connect a website chat box, a WhatsApp or Telegram bot, an email forwarder, or a mobile app. Each connection has its own API key, creates tickets that are routed like any other, and sees only its own tickets. Give it a webhook address and agent replies go back to it, so it can pass them to the customer.</p>
     </div>
-    <div class="page-actions"><a class="button secondary" href="{{ guide_url }}" target="_blank" rel="noopener noreferrer">API guide</a><a class="button primary" href="#add-connection">Add connection</a></div>
+    <div class="page-actions"><a class="button secondary" href="{{ guide_url }}" target="_blank" rel="noopener noreferrer">{{ icon('info') }}API guide</a><a class="button primary" href="#add-connection">{{ icon('plus') }}Add connection</a></div>
 </div>
 {% if notice %}<p class="notice" role="status" tabindex="-1" autofocus>{{ notice }}</p>{% endif %}
 {% if not error_at %}{% include '_error.html' %}{% endif %}
@@ -54,6 +54,7 @@
     </article>
     {% else %}
     <div class="surface empty-state">
+        <span class="empty-icon">{{ icon('plugs-connected') }}</span>
         <h2>No connections yet</h2>
         <p>A connection lets another system, such as a chat box on your website or a WhatsApp bot, create tickets for its customers and get agent replies back to pass on. Add one below to get its API key, then read the <a href="{{ guide_url }}" target="_blank" rel="noopener noreferrer">API guide</a>.</p>
     </div>

@@ -425,7 +425,7 @@ def test_the_integrations_page_is_for_admins_and_checks_the_csrf_token(desk):
 def test_admin_sets_a_webhook_sees_the_secret_once_replaces_it_and_revokes(desk):
     admin = Staff(desk.app, "admin")
     empty = admin.get("/staff/integrations").text
-    assert "No connections yet" in empty and "docs/API.md" in empty and 'style="' not in empty and "<script>" not in empty
+    assert "No connections yet" in empty and 'href="/staff/integrations/api-guide"' in empty and 'style="' not in empty and "<script>" not in empty
     assert "\u2013" not in empty and "\u2014" not in empty
     added = admin.post("/staff/integrations", {"name": "WhatsApp bot"})
     key = re.search(r'<code class="secret">(dsk_[\w-]+)</code>', added.text).group(1)
@@ -545,3 +545,11 @@ def test_each_key_has_its_own_rate_limit(billing, monkeypatch):
     limited = call(billing, "GET", "/api/v1/tickets/HD-0000000000", key)
     assert limited.json() == {"error": "Too many requests with this key. Wait a minute and try again."} and limited.headers["retry-after"] == "59"
     assert call(billing, "GET", "/api/v1/tickets/HD-0000000000", other_key).status_code == 404
+
+
+def test_the_api_guide_is_served_by_the_app_to_admins_only(desk):
+    guide = Staff(desk.app, "admin").get("/staff/integrations/api-guide")
+    assert guide.status_code == 200 and guide.headers["content-type"].startswith("text/plain")
+    assert "X-Deskline-Signature" in guide.text and "/api/v1/tickets" in guide.text
+    assert Staff(desk.app, "agent").get("/staff/integrations/api-guide").status_code == 403
+

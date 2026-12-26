@@ -14,6 +14,7 @@ RUN uv sync --frozen --no-dev --no-cache
 COPY app/ app/
 COPY data/ data/
 COPY migrations/ migrations/
+COPY docs/API.md docs/API.md
 
 RUN groupadd --gid 10001 helpdesk \
     && useradd --uid 10001 --gid helpdesk --create-home helpdesk \

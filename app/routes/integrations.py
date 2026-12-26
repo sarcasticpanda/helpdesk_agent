@@ -1,16 +1,18 @@
 """The Integrations page: admins add connections for outside systems, set their webhook addresses, and watch deliveries."""
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
 
 from ..errors import Invalid, NotFound
 from ..integrations import (connection_row, create_connection, list_connections, recent_deliveries, replace_secret,
                             retry_delivery, revoke_connection, set_webhook)
+from ..settings import ROOT
 from ..web import SQLITE_INT, acting_staff, database, form_text, page, require_staff, settings, staff_form
 
 
 router = APIRouter()
-GUIDE_URL = "https://github.com/sarcasticpanda/helpdesk_agent/blob/main/docs/API.md"
+GUIDE_URL = "/staff/integrations/api-guide"  # served from docs/API.md, so it works offline and in Docker
+GUIDE_FILE = ROOT / "docs" / "API.md"
 NOTICES = {
     "webhook": "Webhook address saved. Deliveries keep the same signing secret.",
     "removed": "Webhook address removed. Replies on this connection's tickets are no longer sent to it.",
@@ -114,3 +116,12 @@ async def retry(request: Request, delivery_id: int):
         raise NotFound("This delivery could not be found.")
     _, failure = await admin_action(request, lambda db, staff, form: retry_delivery(db, staff, delivery_id))
     return failure or RedirectResponse("/staff/integrations?done=retried#deliveries", 303)
+
+
+@router.get("/staff/integrations/api-guide")
+def api_guide(request: Request):
+    """The developer guide for the API and webhooks, as plain text, for admins."""
+    require_staff(request, admin=True)
+    if not GUIDE_FILE.is_file():
+        raise HTTPException(status_code=404)
+    return PlainTextResponse(GUIDE_FILE.read_text(encoding="utf-8"), media_type="text/plain; charset=utf-8")
